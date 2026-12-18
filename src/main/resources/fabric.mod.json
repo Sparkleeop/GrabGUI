@@ -16,7 +16,7 @@
   "environment": "client",
   "entrypoints": {
     "client": [
-      "io.github.sparkleeop.grabgui.GrabGuiClient"
+      "me.sparklee.GrabGUI"
     ]
   },
   "depends": {
