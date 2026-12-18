@@ -471,7 +471,7 @@ class CatalogueIntegrationTest {
             assertTrue(command.length() <= 256, command);
         }
 
-        // Shulker with simple contents: empty named box + one short give per item.
+        // Shulker with simple contents fits packed in a single short command.
         List<ItemStack> contents = new ArrayList<>();
         contents.add(new ItemStack(Items.STONE, 64));
         contents.add(new ItemStack(Items.TORCH, 16));
@@ -481,11 +481,12 @@ class CatalogueIntegrationTest {
         var plan = InventoryGiveService.narrowPlanForStack(shulker, registries);
         assertTrue(plan.hadContainerContents());
         assertEquals(0, plan.skippedItems());
-        assertEquals(3, plan.commands().size());
+        assertEquals(1, plan.commands().size());
         for (String command : plan.commands()) {
             assertTrue(command.length() <= 256, command);
         }
-        assertTrue(plan.commands().get(0).startsWith("give @s minecraft:shulker_box"));
+        assertTrue(plan.commands().get(0).startsWith("give @s minecraft:shulker_box[container="),
+                plan.commands().get(0));
 
         // Oversized single item is skipped, never sent.
         ItemStack huge = new ItemStack(Items.PAPER);
@@ -494,7 +495,7 @@ class CatalogueIntegrationTest {
         assertTrue(hugePlan.commands().isEmpty());
         assertEquals(1, hugePlan.skippedItems());
 
-        // Decorated item inside a shulker is skipped while simple contents still go through.
+        // Decorated item inside a shulker is skipped while simple contents still go through loose.
         List<ItemStack> mixed = new ArrayList<>();
         mixed.add(new ItemStack(Items.STONE));
         ItemStack fancy = new ItemStack(Items.DIAMOND_SWORD);
@@ -504,6 +505,8 @@ class CatalogueIntegrationTest {
         mixedShulker.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(mixed));
         var mixedPlan = InventoryGiveService.narrowPlanForStack(mixedShulker, registries);
         assertEquals(1, mixedPlan.skippedItems());
+        assertEquals(1, mixedPlan.commands().size());
+        assertTrue(mixedPlan.commands().get(0).startsWith("give @s minecraft:stone"), mixedPlan.commands().get(0));
         for (String command : mixedPlan.commands()) {
             assertTrue(command.length() <= 256, command);
         }

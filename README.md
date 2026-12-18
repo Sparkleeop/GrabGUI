@@ -29,7 +29,7 @@ GrabGUI reads only what the server already sends to your client. No server-side 
 ## Installation
 
 1. Install Fabric Loader for Minecraft 26.3.
-2. Put [Fabric API](https://modrinth.com/mod/fabric-api) and `grabgui-0.2.2.jar` into your `mods` folder.
+2. Put [Fabric API](https://modrinth.com/mod/fabric-api) and `grabgui-0.2.3.jar` into your `mods` folder.
 3. Launch the game. GrabGUI is client-only (`environment: client`).
 
 ## Using GrabGUI
@@ -65,7 +65,7 @@ Press **F8** to open Settings, then **Catalogue** to open the saved-menus catalo
 - In singleplayer (or when you host the integrated server), items are inserted directly into your server-side inventory.
 - On a remote server, GrabGUI sends real `/give` commands, which require you to be OP there (permission level 2). If `/give` is not available to you, GrabGUI tells you instead of pretending to work. Make sure you have a free inventory slot for each shulker box.
 - Oversized menus are split automatically: Minecraft chat commands are capped at 32,767 characters, so a large shulker give that would exceed the limit is sent as several smaller shulker boxes instead of kicking you. A single item that is oversized on its own is skipped with a warning.
-- **Paper servers:** Paper-family servers (Paper, Folia, Pufferfish, Purpur) limit player commands to 256 characters by default (`paper.maxChatCommandInputSize`), and longer commands disconnect you. GrabGUI detects the server brand and then only sends short commands (empty named shulker boxes plus individual items that fit), skipping the rest with guidance. To allow full shulker giving on Paper, restart the server with `-Dpaper.maxChatCommandInputSize=32767` in its startup flags.
+- **Paper servers:** Paper-family servers (Paper, Folia, Pufferfish, Purpur) limit player commands to 256 characters by default (`paper.maxChatCommandInputSize`), and longer commands disconnect you. GrabGUI detects the server brand and then only sends short commands: small menus still arrive packed inside the shulker when the packed command fits, larger ones arrive as loose items that fit individually (with skipped items reported), never causing a disconnect. To allow full shulker giving on Paper, restart the server with `-Dpaper.maxChatCommandInputSize=32767` in its startup flags.
 
 ### DeluxeMenus setup
 
@@ -94,7 +94,7 @@ The JSON format is intended for tooling, backups and lossless round-tripping. Me
 {
   "schema": "grabgui.menu",
   "schema_version": 1,
-  "generator": { "name": "GrabGUI", "version": "0.2.2" },
+  "generator": { "name": "GrabGUI", "version": "0.2.3" },
   "captured_at": "2026-12-18T14:30:00Z",
   "minecraft_version": "26.3",
   "source": { "server": "play.example.com", "menu_type": "minecraft:generic_9x3" },
@@ -214,7 +214,7 @@ Java 25 is required.
 
 ```bash
 ./gradlew build
-# jar: build/libs/grabgui-0.2.2.jar
+# jar: build/libs/grabgui-0.2.3.jar
 # run tests only:
 ./gradlew test
 ```

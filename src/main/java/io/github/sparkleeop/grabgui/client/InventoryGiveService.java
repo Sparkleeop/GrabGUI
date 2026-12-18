@@ -355,8 +355,9 @@ public final class InventoryGiveService {
 
     /**
      * Plan for delivering one stack under a very small command limit (Paper's 256 default).
-     * Shulker boxes are given empty (named when that fits); their contents are then given as
-     * individual short {@code /give} commands when they fit, and skipped with a warning when not.
+     * If the packed shulker command itself fits, it is sent as-is (items inside the box).
+     * Otherwise the contents are given as individual short {@code /give} commands when they fit,
+     * and skipped with a warning when not; no empty box is given in that case.
      * Every returned command is guaranteed to be within {@link #PAPER_COMMAND_LIMIT} characters.
      */
     public record NarrowPlan(List<String> commands, int skippedItems, boolean hadContainerContents, List<String> warnings) {
@@ -380,27 +381,17 @@ public final class InventoryGiveService {
             boolean anyContents = contents.stream().anyMatch(item -> !item.isEmpty());
             hadContents = anyContents;
 
-            // Empty (named) shulker first: short enough to fit the limit in practice.
-            ItemStack emptyBox = new ItemStack(stack.getItem());
-            Component customName = stack.get(DataComponents.CUSTOM_NAME);
-            if (customName != null) {
-                emptyBox.set(DataComponents.CUSTOM_NAME, customName.copy());
-            }
-            String boxCommand = buildGiveCommand(emptyBox, registries);
-            if (boxCommand.length() <= PAPER_COMMAND_LIMIT) {
-                commands.add(boxCommand);
-            } else {
-                ItemStack unnamed = new ItemStack(stack.getItem());
-                String unnamedCommand = buildGiveCommand(unnamed, registries);
-                if (unnamedCommand.length() <= PAPER_COMMAND_LIMIT) {
-                    commands.add(unnamedCommand);
-                    warnings.add("Gave the shulker box without its name (name would exceed the 256-character server command limit).");
-                } else {
-                    skipped++;
-                    warnings.add("Could not give the shulker box itself within the 256-character server command limit.");
-                }
+            // Small/simple menus fit even packed, inside the 256-character limit.
+            String packedCommand = buildGiveCommand(stack, registries);
+            if (packedCommand.length() <= PAPER_COMMAND_LIMIT) {
+                commands.add(packedCommand);
+                return new NarrowPlan(commands, 0, hadContents, warnings);
             }
 
+            // Larger menus cannot be packed into one short command on this server: give the
+            // contents loose (each fitting item separately) instead of an empty box.
+            warnings.add("Packed shulker command is " + packedCommand.length()
+                    + " chars, over the 256-character server limit; giving contents loose instead.");
             for (ItemStack item : contents) {
                 if (item.isEmpty()) {
                     continue;
