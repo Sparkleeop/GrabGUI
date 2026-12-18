@@ -238,6 +238,10 @@ src/main/resources/
 src/test/                     JUnit 5 tests
 ```
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for build setup, development workflow and pull-request requirements. `main` is protected: changes land via pull request with passing CI.
+
 ## License
 
 MIT © 2026 Sparkleeop. See [LICENSE](LICENSE).
