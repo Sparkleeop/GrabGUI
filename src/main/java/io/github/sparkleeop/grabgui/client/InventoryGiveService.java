@@ -215,7 +215,7 @@ public final class InventoryGiveService {
      * as {@code /give} commands, which requires the player to be OP (permission level 2) on the
      * server.
      */
-    public static GiveOutcome deliver(net.minecraft.client.Minecraft minecraft, List<ItemStack> stacks) {
+    public static GiveOutcome deliver(net.minecraft.client.Minecraft minecraft, List<ItemStack> stacks, boolean forceLongCommands) {
         if (minecraft == null || minecraft.player == null || minecraft.level == null) {
             return new GiveOutcome(false, 0, stacks.size(), "NONE", "Join a world before giving catalogue items.");
         }
@@ -275,8 +275,12 @@ public final class InventoryGiveService {
             // Fall back to the conservative limit below.
         }
         int limit = commandLimitForBrand(serverBrand);
-        boolean longCommandsAllowed = limit > PAPER_COMMAND_LIMIT;
-        LOGGER.info("GrabGUI give: server brand '{}', command limit {}", serverBrand, limit);
+        boolean longCommandsAllowed = forceLongCommands || limit > PAPER_COMMAND_LIMIT;
+        if (longCommandsAllowed) {
+            limit = MAX_COMMAND_LENGTH;
+        }
+        LOGGER.info("GrabGUI give: server brand '{}', command limit {}{}", serverBrand, limit,
+                forceLongCommands ? " (forceLongCommands override on)" : "");
 
         int given = 0;
         int failed = 0;

@@ -6,8 +6,8 @@ import io.github.sparkleeop.grabgui.catalogue.CatalogueService;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
@@ -60,6 +60,9 @@ public final class GrabGuiCatalogueScreen extends Screen {
     private Button giveShulkerButton;
     private Button deleteButton;
 
+    private int panelWidth;
+    private int panelHeight;
+
     public GrabGuiCatalogueScreen(GrabGuiController controller, Screen parent) {
         super(Component.translatable("grabgui.catalogue.title"));
         this.controller = controller;
@@ -72,6 +75,8 @@ public final class GrabGuiCatalogueScreen extends Screen {
         int availableHeight = Math.max(0, this.height - 16);
         int panelWidth = Math.min(PANEL_WIDTH, Math.max(280, availableWidth));
         int panelHeight = Math.min(PANEL_HEIGHT, Math.max(180, availableHeight));
+        this.panelWidth = panelWidth;
+        this.panelHeight = panelHeight;
         this.panelX = Math.max(0, (this.width - panelWidth) / 2);
         this.panelY = Math.max(0, (this.height - panelHeight) / 2);
 
@@ -83,6 +88,66 @@ public final class GrabGuiCatalogueScreen extends Screen {
         this.detailWidth = Math.max(80, this.panelX + panelWidth - PADDING - this.detailX);
 
         reloadEntries();
+        buildWidgets();
+    }
+
+    private void buildWidgets() {
+        int panelWidth = this.panelWidth;
+        int panelHeight = this.panelHeight;
+
+        // Entry rows (left pane): a real Button per entry so taps/clicks use the standard
+        // widget input path, plus a small meta label underneath.
+        int visibleEntries = visibleEntryRows();
+        for (int row = 0; row < visibleEntries; row++) {
+            int index = this.entryScroll + row;
+            if (index >= this.entries.size()) {
+                break;
+            }
+            CatalogueEntry entry = this.entries.get(index);
+            int y = this.listY + row * ENTRY_ROW_HEIGHT;
+            final int entryIndex = index;
+            Button entryButton = Button.builder(
+                            Component.literal(truncate(entry.displayTitle(), this.listWidth - 22)),
+                            button -> selectEntry(entryIndex))
+                    .bounds(this.listX + 3, y + 2, this.listWidth - 16, 14)
+                    .build();
+            entryButton.active = true;
+            addRenderableWidget(entryButton);
+            addRenderableWidget(new StringWidget(this.listX + 5, y + 18, this.listWidth - 14, 9,
+                    Component.literal(truncate(metaLine(entry), this.listWidth - 14))
+                            .withStyle(ChatFormatting.GRAY), this.font));
+        }
+
+        // Item rows (right pane): label + Give / Shulker mini-buttons as real widgets.
+        CatalogueEntry selectedEntry = selected();
+        if (selectedEntry != null) {
+            List<CatalogueItem> items = detailItems(selectedEntry);
+            int visibleItems = visibleItemRows();
+            int buttonsWidth = GIVE_BUTTON_WIDTH + 4 + SHULKER_BUTTON_WIDTH;
+            int giveX = this.detailX + this.detailWidth - buttonsWidth - 4;
+            int shulkerX = giveX + GIVE_BUTTON_WIDTH + 4;
+            for (int row = 0; row < visibleItems; row++) {
+                int index = this.itemScroll + row;
+                if (index >= items.size()) {
+                    break;
+                }
+                CatalogueItem item = items.get(index);
+                int y = this.listY + 34 + row * ITEM_ROW_HEIGHT;
+                String label = truncate("#" + item.slot() + "  " + item.displayName() + "  x" + item.count(),
+                        this.detailWidth - buttonsWidth - 14);
+                addRenderableWidget(new StringWidget(this.detailX + 4, y + 6,
+                        Math.max(20, this.detailWidth - buttonsWidth - 12), 9,
+                        Component.literal(label), this.font));
+                addRenderableWidget(Button.builder(Component.literal("Give"), button ->
+                                this.controller.giveCatalogueItem(this.minecraft, selectedEntry, item, false))
+                        .bounds(giveX, y + 2, GIVE_BUTTON_WIDTH, ITEM_ROW_HEIGHT - 4)
+                        .build());
+                addRenderableWidget(Button.builder(Component.literal("Shulker"), button ->
+                                this.controller.giveCatalogueItem(this.minecraft, selectedEntry, item, true))
+                        .bounds(shulkerX, y + 2, SHULKER_BUTTON_WIDTH, ITEM_ROW_HEIGHT - 4)
+                        .build());
+            }
+        }
 
         int footerY = this.panelY + panelHeight - FOOTER_HEIGHT + 4;
         int buttonHeight = 20;
@@ -106,6 +171,7 @@ public final class GrabGuiCatalogueScreen extends Screen {
                     reloadEntries();
                     this.statusMessage = Component.translatable("grabgui.catalogue.refreshed").withStyle(ChatFormatting.GREEN);
                     this.statusIsError = false;
+                    refreshWidgets();
                 })
                 .bounds(x, footerY, 78, buttonHeight)
                 .build());
@@ -161,6 +227,7 @@ public final class GrabGuiCatalogueScreen extends Screen {
             reloadEntries();
             this.statusMessage = Component.translatable("grabgui.catalogue.deleted").withStyle(ChatFormatting.GREEN);
             this.statusIsError = false;
+            refreshWidgets();
         } catch (IOException exception) {
             this.statusMessage = Component.literal("Delete failed: " + exception.getMessage()).withStyle(ChatFormatting.RED);
             this.statusIsError = true;
@@ -174,54 +241,25 @@ public final class GrabGuiCatalogueScreen extends Screen {
         }
     }
 
+    private void selectEntry(int index) {
+        if (index < 0 || index >= this.entries.size() || index == this.selectedIndex) {
+            return;
+        }
+        this.selectedIndex = index;
+        this.itemScroll = 0;
+        refreshWidgets();
+    }
+
+    private void refreshWidgets() {
+        clearWidgets();
+        buildWidgets();
+    }
+
     @Override
     public void onClose() {
         if (this.minecraft != null) {
             this.minecraft.gui.setScreen(this.parent);
         }
-    }
-
-    @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        double mouseX = event.x();
-        double mouseY = event.y();
-
-        if (event.button() == 0) {
-            CatalogueEntry entry = selected();
-            if (entry != null && mouseX >= this.detailX && mouseX < this.detailX + this.detailWidth) {
-                int index = (int) ((mouseY - (this.listY + 34)) / ITEM_ROW_HEIGHT) + this.itemScroll;
-                List<CatalogueItem> items = detailItems(entry);
-                if (index >= 0 && index < items.size()) {
-                    int rowY = this.listY + 34 + (index - this.itemScroll) * ITEM_ROW_HEIGHT;
-                    int shulkerX = this.detailX + this.detailWidth - SHULKER_BUTTON_WIDTH;
-                    int giveX = shulkerX - GIVE_BUTTON_WIDTH - 4;
-                    CatalogueItem item = items.get(index);
-                    if (mouseY >= rowY && mouseY < rowY + ITEM_ROW_HEIGHT) {
-                        if (mouseX >= shulkerX) {
-                            this.controller.giveCatalogueItem(this.minecraft, entry, item, true);
-                            return true;
-                        }
-                        if (mouseX >= giveX && mouseX < shulkerX - 4) {
-                            this.controller.giveCatalogueItem(this.minecraft, entry, item, false);
-                            return true;
-                        }
-                    }
-                }
-            }
-
-            if (mouseX >= this.listX && mouseX < this.listX + this.listWidth
-                    && mouseY >= this.listY && mouseY < this.listY + this.listHeight) {
-                int index = (int) ((mouseY - this.listY) / ENTRY_ROW_HEIGHT) + this.entryScroll;
-                if (index >= 0 && index < this.entries.size()) {
-                    this.selectedIndex = index;
-                    this.itemScroll = 0;
-                    updateButtonState();
-                    return true;
-                }
-            }
-        }
-
-        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
@@ -234,11 +272,13 @@ public final class GrabGuiCatalogueScreen extends Screen {
         if (mouseX >= this.listX && mouseX < this.listX + this.listWidth) {
             this.entryScroll += delta;
             clampScrolls();
+            refreshWidgets();
             return true;
         }
         if (mouseX >= this.detailX && mouseX < this.detailX + this.detailWidth) {
             this.itemScroll += delta;
             clampScrolls();
+            refreshWidgets();
             return true;
         }
         return false;
@@ -325,27 +365,10 @@ public final class GrabGuiCatalogueScreen extends Screen {
         }
 
         int visible = visibleEntryRows();
-        for (int row = 0; row < visible; row++) {
-            int index = this.entryScroll + row;
-            if (index >= this.entries.size()) {
-                break;
-            }
-            CatalogueEntry entry = this.entries.get(index);
+        if (this.selectedIndex >= this.entryScroll && this.selectedIndex < this.entryScroll + visible) {
+            int row = this.selectedIndex - this.entryScroll;
             int y = this.listY + row * ENTRY_ROW_HEIGHT;
-            boolean isSelected = index == this.selectedIndex;
-            boolean hovered = mouseX >= this.listX && mouseX < this.listX + this.listWidth
-                    && mouseY >= y && mouseY < y + ENTRY_ROW_HEIGHT;
-
-            if (isSelected) {
-                graphics.fill(this.listX + 2, y + 2, this.listX + this.listWidth - 2, y + ENTRY_ROW_HEIGHT - 2, 0xFF2A4A6A);
-            } else if (hovered) {
-                graphics.fill(this.listX + 2, y + 2, this.listX + this.listWidth - 2, y + ENTRY_ROW_HEIGHT - 2, 0xFF242424);
-            }
-
-            String title = truncate(entry.displayTitle(), this.listWidth - 10);
-            String meta = truncate(metaLine(entry), this.listWidth - 10);
-            graphics.text(this.font, title, this.listX + 5, y + 4, 0xFFFFFFFF);
-            graphics.text(this.font, meta, this.listX + 5, y + 16, 0xFFAAAAAA);
+            graphics.fill(this.listX + 2, y + 1, this.listX + this.listWidth - 2, y + ENTRY_ROW_HEIGHT - 1, 0xFF2A4A6A);
         }
 
         drawScrollbar(graphics, this.listX + this.listWidth - 5, this.listY, this.listHeight,
@@ -374,30 +397,6 @@ public final class GrabGuiCatalogueScreen extends Screen {
         graphics.fill(this.detailX + 4, top + 27, this.detailX + this.detailWidth - 4, top + 28, 0xFF3A3A3A);
 
         List<CatalogueItem> items = detailItems(entry);
-        int visible = visibleItemRows();
-        for (int row = 0; row < visible; row++) {
-            int index = this.itemScroll + row;
-            if (index >= items.size()) {
-                break;
-            }
-            CatalogueItem item = items.get(index);
-            int y = top + 34 + row * ITEM_ROW_HEIGHT;
-            boolean hovered = mouseX >= this.detailX && mouseX < this.detailX + this.detailWidth
-                    && mouseY >= y && mouseY < y + ITEM_ROW_HEIGHT;
-            if (hovered) {
-                graphics.fill(this.detailX + 2, y + 1, this.detailX + this.detailWidth - 2, y + ITEM_ROW_HEIGHT - 1, 0xFF242424);
-            }
-
-            int buttonsWidth = GIVE_BUTTON_WIDTH + 4 + SHULKER_BUTTON_WIDTH;
-            String label = truncate("#" + item.slot() + "  " + item.displayName() + "  ×" + item.count(),
-                    this.detailWidth - buttonsWidth - 12);
-            graphics.text(this.font, label, this.detailX + 4, y + 7, 0xFFFFFFFF);
-
-            drawMiniButton(graphics, this.detailX + this.detailWidth - buttonsWidth - 4, y + 2,
-                    GIVE_BUTTON_WIDTH, ITEM_ROW_HEIGHT - 4, "Give", mouseX, mouseY);
-            drawMiniButton(graphics, this.detailX + this.detailWidth - SHULKER_BUTTON_WIDTH - 4, y + 2,
-                    SHULKER_BUTTON_WIDTH, ITEM_ROW_HEIGHT - 4, "Shulker", mouseX, mouseY);
-        }
 
         if (items.isEmpty()) {
             graphics.text(this.font, "This menu has no items.", this.detailX + 4, top + 40, 0xFFAAAAAA);
@@ -405,15 +404,6 @@ public final class GrabGuiCatalogueScreen extends Screen {
 
         drawScrollbar(graphics, this.detailX + this.detailWidth - 5, top + 34, this.listHeight - 34,
                 items.size(), visibleItemRows(), this.itemScroll, ITEM_ROW_HEIGHT);
-    }
-
-    private void drawMiniButton(GuiGraphicsExtractor graphics, int x, int y, int width, int height, String label, int mouseX, int mouseY) {
-        boolean hovered = mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
-        graphics.fill(x, y, x + width, y + height, hovered ? 0xFF4A6A8A : 0xFF2E2E2E);
-        graphics.fill(x, y, x + width, y + 1, 0xFF6A6A6A);
-        graphics.fill(x, y + height - 1, x + width, y + height, 0xFF1A1A1A);
-        int textWidth = this.font.width(label);
-        graphics.text(this.font, label, x + Math.max(1, (width - textWidth) / 2), y + 4, 0xFFFFFFFF);
     }
 
     private void drawScrollbar(GuiGraphicsExtractor graphics, int x, int y, int height, int total, int visible, int scroll, int rowHeight) {

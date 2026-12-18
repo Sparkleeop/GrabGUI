@@ -306,7 +306,7 @@ public final class GrabGuiController {
             return;
         }
 
-        InventoryGiveService.GiveOutcome outcome = InventoryGiveService.deliver(minecraft, stacks);
+        InventoryGiveService.GiveOutcome outcome = InventoryGiveService.deliver(minecraft, stacks, this.config.isForceLongCommands());
         if (!outcome.success()) {
             sendError(minecraft, outcome.message());
             return;

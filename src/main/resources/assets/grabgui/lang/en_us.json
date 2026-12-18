@@ -11,6 +11,8 @@
   "grabgui.config.menu_name": "Menu name",
   "grabgui.config.open_command": "Open command",
   "grabgui.config.register_command": "Register /command",
+  "grabgui.config.force_long_commands": "Force long commands",
+  "grabgui.message.force_long_warning": "Force long commands is ON. Only use this if your server was restarted with -Dpaper.maxChatCommandInputSize=32767, otherwise long /give commands may disconnect you.",
   "grabgui.config.copy_clipboard": "Copy GUI to clipboard",
   "grabgui.config.hint.output_directory": "grabgui-exports",
   "grabgui.config.hint.menu_name": "grabgui",

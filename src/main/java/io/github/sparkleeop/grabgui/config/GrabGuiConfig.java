@@ -22,6 +22,7 @@ public final class GrabGuiConfig {
     private String menuName = DEFAULT_MENU_NAME;
     private String openCommand = DEFAULT_OPEN_COMMAND;
     private boolean registerCommand = true;
+    private boolean forceLongCommands = false;
 
     public ExportFormat getExportFormat() {
         return this.exportFormat;
@@ -71,6 +72,14 @@ public final class GrabGuiConfig {
         this.registerCommand = registerCommand;
     }
 
+    public boolean isForceLongCommands() {
+        return this.forceLongCommands;
+    }
+
+    public void setForceLongCommands(boolean forceLongCommands) {
+        this.forceLongCommands = forceLongCommands;
+    }
+
     /**
      * Normalizes user-entered values so they are safe to use as file names, YAML keys and commands.
      */
@@ -99,6 +108,7 @@ public final class GrabGuiConfig {
         copy.menuName = this.menuName;
         copy.openCommand = this.openCommand;
         copy.registerCommand = this.registerCommand;
+        copy.forceLongCommands = this.forceLongCommands;
         return copy;
     }
 
@@ -158,6 +168,7 @@ public final class GrabGuiConfig {
         config.setMenuName(readString(object, "menuName", config.menuName));
         config.setOpenCommand(readString(object, "openCommand", config.openCommand));
         config.setRegisterCommand(readBoolean(object, "registerCommand", config.registerCommand));
+        config.setForceLongCommands(readBoolean(object, "forceLongCommands", config.forceLongCommands));
         config.normalize();
         return config;
     }
@@ -203,6 +214,7 @@ public final class GrabGuiConfig {
         }
         return this.copyGuiExportToClipboard == other.copyGuiExportToClipboard
                 && this.registerCommand == other.registerCommand
+                && this.forceLongCommands == other.forceLongCommands
                 && this.exportFormat == other.exportFormat
                 && Objects.equals(this.outputDirectory, other.outputDirectory)
                 && Objects.equals(this.menuName, other.menuName)
@@ -212,7 +224,7 @@ public final class GrabGuiConfig {
     @Override
     public int hashCode() {
         return Objects.hash(this.exportFormat, this.outputDirectory, this.copyGuiExportToClipboard,
-                this.menuName, this.openCommand, this.registerCommand);
+                this.menuName, this.openCommand, this.registerCommand, this.forceLongCommands);
     }
 
     @Override
@@ -224,6 +236,7 @@ public final class GrabGuiConfig {
                 ", menuName='" + this.menuName + '\'' +
                 ", openCommand='" + this.openCommand + '\'' +
                 ", registerCommand=" + this.registerCommand +
+                ", forceLongCommands=" + this.forceLongCommands +
                 '}';
     }
 }

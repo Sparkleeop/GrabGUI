@@ -29,7 +29,7 @@ GrabGUI reads only what the server already sends to your client. No server-side 
 ## Installation
 
 1. Install Fabric Loader for Minecraft 26.3.
-2. Put [Fabric API](https://modrinth.com/mod/fabric-api) and `grabgui-0.2.4.jar` into your `mods` folder.
+2. Put [Fabric API](https://modrinth.com/mod/fabric-api) and `grabgui-0.2.5.jar` into your `mods` folder.
 3. Launch the game. GrabGUI is client-only (`environment: client`).
 
 ## Using GrabGUI
@@ -94,7 +94,7 @@ The JSON format is intended for tooling, backups and lossless round-tripping. Me
 {
   "schema": "grabgui.menu",
   "schema_version": 1,
-  "generator": { "name": "GrabGUI", "version": "0.2.4" },
+  "generator": { "name": "GrabGUI", "version": "0.2.5" },
   "captured_at": "2026-12-18T14:30:00Z",
   "minecraft_version": "26.3",
   "source": { "server": "play.example.com", "menu_type": "minecraft:generic_9x3" },
@@ -142,7 +142,8 @@ Settings live in `config/grabgui.json` and can be edited there or through the in
   "copyGuiExportToClipboard": true,
   "menuName": "grabgui",
   "openCommand": "grabgui",
-  "registerCommand": true
+  "registerCommand": true,
+  "forceLongCommands": false
 }
 ```
 
@@ -154,6 +155,7 @@ Settings live in `config/grabgui.json` and can be edited there or through the in
 | `menuName` | `grabgui` | Used for generated file names, the DeluxeMenus `gui_menus` key shown in the header, and `menu_title` fallback. Normalized to lowercase letters, digits, `_` and `-`. |
 | `openCommand` | `grabgui` | DeluxeMenus `open_command` value (without slash). A leading `/` is stripped and the value is normalized. |
 | `registerCommand` | `true` | When true, DeluxeMenus files include `register_command: true` so the open command is registered. |
+| `forceLongCommands` | `false` | Treat the server as allowing long player commands (packed shulker giving in one command per box, split at 30,000 chars). Enable **only** after raising your Paper-family server's limit, e.g. restarting with `-Dpaper.maxChatCommandInputSize=32767`; otherwise long commands may disconnect you. The client cannot detect the raised limit from the server brand alone. |
 
 Recorded catalogue entries (full item snapshots) are stored separately in `config/grabgui-catalogue.json`; delete that file to clear recorded history. Export files in the output folder remain listed in the catalogue until deleted from there as well.
 
@@ -214,7 +216,7 @@ Java 25 is required.
 
 ```bash
 ./gradlew build
-# jar: build/libs/grabgui-0.2.4.jar
+# jar: build/libs/grabgui-0.2.5.jar
 # run tests only:
 ./gradlew test
 ```

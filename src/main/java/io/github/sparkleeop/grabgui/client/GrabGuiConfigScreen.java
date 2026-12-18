@@ -15,7 +15,7 @@ import net.minecraft.network.chat.Component;
  */
 public final class GrabGuiConfigScreen extends Screen {
     private static final int PANEL_WIDTH = 356;
-    private static final int PANEL_HEIGHT = 268;
+    private static final int PANEL_HEIGHT = 294;
     private static final int PADDING_X = 20;
     private static final int CONTROL_WIDTH = 168;
     private static final int ROW_HEIGHT = 26;
@@ -52,7 +52,7 @@ public final class GrabGuiConfigScreen extends Screen {
         int controlX = this.panelX + PANEL_WIDTH - PADDING_X - CONTROL_WIDTH;
         int labelWidth = controlX - contentX - LABEL_GAP;
         int rowsStart = this.panelY + ROWS_START;
-        this.errorY = this.panelY + 213;
+        this.errorY = this.panelY + 239;
 
         Component title = Component.translatable("grabgui.screen.title").withStyle(ChatFormatting.BOLD, ChatFormatting.WHITE);
         addCenteredLabel(title, this.panelY + 13, PANEL_WIDTH, 12);
@@ -124,10 +124,22 @@ public final class GrabGuiConfigScreen extends Screen {
                 .bounds(controlX, row5, CONTROL_WIDTH, 20)
                 .build());
 
+        // Row 6: force long commands (user asserts the server allows >256-char player commands,
+        // e.g. Paper restarted with -Dpaper.maxChatCommandInputSize=32767)
+        int row6 = rowsStart + ROW_HEIGHT * 6;
+        addLabel("grabgui.config.force_long_commands", contentX, row6 + 5, labelWidth);
+        addRenderableWidget(Button.builder(enabledLabel(this.working.isForceLongCommands()), button -> {
+                    this.working.setForceLongCommands(!this.working.isForceLongCommands());
+                    button.setMessage(enabledLabel(this.working.isForceLongCommands()));
+                    this.errorMessage = null;
+                })
+                .bounds(controlX, row6, CONTROL_WIDTH, 20)
+                .build());
+
         int buttonWidth = 100;
         int gap = 8;
         int buttonsX = this.panelX + (PANEL_WIDTH - (buttonWidth * 3 + gap * 2)) / 2;
-        int buttonsY = this.panelY + 232;
+        int buttonsY = this.panelY + 258;
         addRenderableWidget(Button.builder(Component.translatable("grabgui.catalogue.open_button"), button -> this.openCatalogue())
                 .bounds(buttonsX, buttonsY, buttonWidth, 20)
                 .build());
@@ -187,6 +199,11 @@ public final class GrabGuiConfigScreen extends Screen {
                     Component.literal("GrabGUI: ").withStyle(ChatFormatting.AQUA)
                             .append(Component.translatable("grabgui.message.settings_saved").withStyle(ChatFormatting.GREEN))
             );
+            if (edited.isForceLongCommands()) {
+                this.minecraft.player.sendSystemMessage(
+                        Component.literal("GrabGUI: ").withStyle(ChatFormatting.YELLOW)
+                                .append(Component.translatable("grabgui.message.force_long_warning").withStyle(ChatFormatting.YELLOW)));
+            }
         }
         this.onClose();
     }

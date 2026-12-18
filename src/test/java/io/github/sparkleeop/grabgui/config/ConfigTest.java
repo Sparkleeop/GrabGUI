@@ -29,6 +29,7 @@ class ConfigTest {
         assertEquals("grabgui", config.getMenuName());
         assertEquals("grabgui", config.getOpenCommand());
         assertTrue(config.isRegisterCommand());
+        assertFalse(config.isForceLongCommands());
     }
 
     @Test
@@ -142,6 +143,7 @@ class ConfigTest {
         config.setMenuName("My Menu");
         config.setOpenCommand("/Open");
         config.setRegisterCommand(false);
+        config.setForceLongCommands(true);
 
         ConfigStore.save(file, config);
         GrabGuiConfig loaded = ConfigStore.load(file);
@@ -152,6 +154,7 @@ class ConfigTest {
         assertEquals(ExportFormat.JSON, loaded.getExportFormat());
         assertEquals("my_menu", loaded.getMenuName());
         assertEquals("open", loaded.getOpenCommand());
+        assertTrue(loaded.isForceLongCommands());
     }
 
     @Test
