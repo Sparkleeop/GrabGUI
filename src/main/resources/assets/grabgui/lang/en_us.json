@@ -1,0 +1,23 @@
+{
+  "key.category.grabgui.main": "GrabGUI",
+  "key.grabgui.grab_menu": "Grab GUI",
+  "key.grabgui.grab_item": "Grab Held Item",
+  "key.grabgui.open_config": "Open Settings",
+
+  "grabgui.screen.title": "GrabGUI Settings",
+  "grabgui.screen.subtitle": "Choose how captures are exported. Saved to config/grabgui.json.",
+  "grabgui.config.format": "Export format",
+  "grabgui.config.output_directory": "Output folder",
+  "grabgui.config.menu_name": "Menu name",
+  "grabgui.config.open_command": "Open command",
+  "grabgui.config.register_command": "Register /command",
+  "grabgui.config.copy_clipboard": "Copy GUI to clipboard",
+  "grabgui.config.hint.output_directory": "grabgui-exports",
+  "grabgui.config.hint.menu_name": "grabgui",
+  "grabgui.config.hint.open_command": "grabgui",
+  "grabgui.config.enabled": "Enabled",
+  "grabgui.config.disabled": "Disabled",
+  "grabgui.config.save": "Save",
+  "grabgui.config.cancel": "Cancel",
+  "grabgui.message.settings_saved": "Settings saved."
+}

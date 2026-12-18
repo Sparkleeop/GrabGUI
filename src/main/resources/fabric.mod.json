@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "grabgui",
+  "version": "${version}",
+  "name": "GrabGUI",
+  "description": "Client-side Fabric mod that captures server GUIs and held items and exports them as DeluxeMenus YAML or JSON.",
+  "authors": [
+    "Sparkleeop"
+  ],
+  "contact": {
+    "homepage": "https://github.com/Sparkleeop/GrabGUI",
+    "sources": "https://github.com/Sparkleeop/GrabGUI/issues"
+  },
+  "license": "MIT",
+  "icon": "assets/grabgui/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "io.github.sparkleeop.grabgui.GrabGuiClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
