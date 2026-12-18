@@ -288,15 +288,15 @@ public final class GrabGuiCatalogueScreen extends Screen {
 
         graphics.centeredText(this.font,
                 Component.translatable("grabgui.catalogue.title").withStyle(ChatFormatting.BOLD, ChatFormatting.WHITE),
-                this.panelX + panelWidth / 2, this.panelY + 8, 0xFFFFFF);
+                this.panelX + panelWidth / 2, this.panelY + 8, 0xFFFFFFFF);
         graphics.centeredText(this.font,
                 Component.translatable("grabgui.catalogue.subtitle").withStyle(ChatFormatting.GRAY),
-                this.panelX + panelWidth / 2, this.panelY + 20, 0xAAAAAA);
+                this.panelX + panelWidth / 2, this.panelY + 20, 0xFFAAAAAA);
 
         graphics.text(this.font, Component.translatable("grabgui.catalogue.menus").withStyle(ChatFormatting.AQUA),
-                this.listX, this.listY - 10, 0x55FFFF);
+                this.listX, this.listY - 10, 0xFF55FFFF);
         graphics.text(this.font, Component.translatable("grabgui.catalogue.items").withStyle(ChatFormatting.AQUA),
-                this.detailX, this.listY - 10, 0x55FFFF);
+                this.detailX, this.listY - 10, 0xFF55FFFF);
     }
 
     private void drawEntries(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
@@ -305,19 +305,19 @@ public final class GrabGuiCatalogueScreen extends Screen {
 
         if (this.entries.isEmpty()) {
             int y = this.listY + 6;
-            graphics.text(this.font, truncate("No saved menus found.", this.listWidth - 8), this.listX + 4, y, 0xFFFFFF);
+            graphics.text(this.font, truncate("No saved menus found.", this.listWidth - 8), this.listX + 4, y, 0xFFFFFFFF);
             y += 12;
             graphics.text(this.font, truncate("Grab a GUI (F6) or held item (F7) to record one here.", this.listWidth - 8),
-                    this.listX + 4, y, 0xAAAAAA);
+                    this.listX + 4, y, 0xFFAAAAAA);
             y += 12;
             int shown = 0;
             for (String warning : this.scanWarnings) {
                 if (shown >= 6) {
                     graphics.text(this.font, truncate("+ " + (this.scanWarnings.size() - shown) + " more (see latest.log)", this.listWidth - 8),
-                            this.listX + 4, y, 0xFFFFAA);
+                            this.listX + 4, y, 0xFFFFFFAA);
                     break;
                 }
-                graphics.text(this.font, truncate(warning, this.listWidth - 8), this.listX + 4, y, 0xFFFFAA);
+                graphics.text(this.font, truncate(warning, this.listWidth - 8), this.listX + 4, y, 0xFFFFFFAA);
                 y += 12;
                 shown++;
             }
@@ -344,8 +344,8 @@ public final class GrabGuiCatalogueScreen extends Screen {
 
             String title = truncate(entry.displayTitle(), this.listWidth - 10);
             String meta = truncate(metaLine(entry), this.listWidth - 10);
-            graphics.text(this.font, title, this.listX + 5, y + 4, 0xFFFFFF);
-            graphics.text(this.font, meta, this.listX + 5, y + 16, 0xAAAAAA);
+            graphics.text(this.font, title, this.listX + 5, y + 4, 0xFFFFFFFF);
+            graphics.text(this.font, meta, this.listX + 5, y + 16, 0xFFAAAAAA);
         }
 
         drawScrollbar(graphics, this.listX + this.listWidth - 5, this.listY, this.listHeight,
@@ -361,16 +361,16 @@ public final class GrabGuiCatalogueScreen extends Screen {
 
         if (entry == null) {
             graphics.text(this.font, truncate("Select a saved menu to preview its items.", this.detailWidth - 8),
-                    this.detailX + 4, top + 6, 0xAAAAAA);
+                    this.detailX + 4, top + 6, 0xFFAAAAAA);
             return;
         }
 
         String heading = truncate(entry.displayTitle() + "  ·  " + entry.items().size() + " item(s)  ·  " + entry.rows() + "×9",
                 this.detailWidth - 8);
-        graphics.text(this.font, heading, this.detailX + 4, top + 4, 0xFFFFFF);
+        graphics.text(this.font, heading, this.detailX + 4, top + 4, 0xFFFFFFFF);
         String source = truncate(entry.sourceServer() + " · " + DATE_FORMAT.format(entry.capturedAt())
                 + (entry.isHeldItem() ? " · held item" : ""), this.detailWidth - 8);
-        graphics.text(this.font, source, this.detailX + 4, top + 16, 0xAAAAAA);
+        graphics.text(this.font, source, this.detailX + 4, top + 16, 0xFFAAAAAA);
         graphics.fill(this.detailX + 4, top + 27, this.detailX + this.detailWidth - 4, top + 28, 0xFF3A3A3A);
 
         List<CatalogueItem> items = detailItems(entry);
@@ -391,7 +391,7 @@ public final class GrabGuiCatalogueScreen extends Screen {
             int buttonsWidth = GIVE_BUTTON_WIDTH + 4 + SHULKER_BUTTON_WIDTH;
             String label = truncate("#" + item.slot() + "  " + item.displayName() + "  ×" + item.count(),
                     this.detailWidth - buttonsWidth - 12);
-            graphics.text(this.font, label, this.detailX + 4, y + 7, 0xFFFFFF);
+            graphics.text(this.font, label, this.detailX + 4, y + 7, 0xFFFFFFFF);
 
             drawMiniButton(graphics, this.detailX + this.detailWidth - buttonsWidth - 4, y + 2,
                     GIVE_BUTTON_WIDTH, ITEM_ROW_HEIGHT - 4, "Give", mouseX, mouseY);
@@ -400,7 +400,7 @@ public final class GrabGuiCatalogueScreen extends Screen {
         }
 
         if (items.isEmpty()) {
-            graphics.text(this.font, "This menu has no items.", this.detailX + 4, top + 40, 0xAAAAAA);
+            graphics.text(this.font, "This menu has no items.", this.detailX + 4, top + 40, 0xFFAAAAAA);
         }
 
         drawScrollbar(graphics, this.detailX + this.detailWidth - 5, top + 34, this.listHeight - 34,
@@ -413,7 +413,7 @@ public final class GrabGuiCatalogueScreen extends Screen {
         graphics.fill(x, y, x + width, y + 1, 0xFF6A6A6A);
         graphics.fill(x, y + height - 1, x + width, y + height, 0xFF1A1A1A);
         int textWidth = this.font.width(label);
-        graphics.text(this.font, label, x + Math.max(1, (width - textWidth) / 2), y + 4, 0xFFFFFF);
+        graphics.text(this.font, label, x + Math.max(1, (width - textWidth) / 2), y + 4, 0xFFFFFFFF);
     }
 
     private void drawScrollbar(GuiGraphicsExtractor graphics, int x, int y, int height, int total, int visible, int scroll, int rowHeight) {
@@ -440,7 +440,7 @@ public final class GrabGuiCatalogueScreen extends Screen {
         if (message != null) {
             int color = this.statusIsError ? 0xFFFF5555 : 0xFFFFAA00;
             if (this.statusMessage != null && !this.statusIsError) {
-                color = 0x55FF55;
+                color = 0xFF55FF55;
             }
             if (this.statusMessage == null) {
                 color = 0xFFFFAA00;

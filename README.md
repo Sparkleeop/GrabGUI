@@ -29,7 +29,7 @@ GrabGUI reads only what the server already sends to your client. No server-side 
 ## Installation
 
 1. Install Fabric Loader for Minecraft 26.3.
-2. Put [Fabric API](https://modrinth.com/mod/fabric-api) and `grabgui-0.2.3.jar` into your `mods` folder.
+2. Put [Fabric API](https://modrinth.com/mod/fabric-api) and `grabgui-0.2.4.jar` into your `mods` folder.
 3. Launch the game. GrabGUI is client-only (`environment: client`).
 
 ## Using GrabGUI
@@ -94,7 +94,7 @@ The JSON format is intended for tooling, backups and lossless round-tripping. Me
 {
   "schema": "grabgui.menu",
   "schema_version": 1,
-  "generator": { "name": "GrabGUI", "version": "0.2.3" },
+  "generator": { "name": "GrabGUI", "version": "0.2.4" },
   "captured_at": "2026-12-18T14:30:00Z",
   "minecraft_version": "26.3",
   "source": { "server": "play.example.com", "menu_type": "minecraft:generic_9x3" },
@@ -214,7 +214,7 @@ Java 25 is required.
 
 ```bash
 ./gradlew build
-# jar: build/libs/grabgui-0.2.3.jar
+# jar: build/libs/grabgui-0.2.4.jar
 # run tests only:
 ./gradlew test
 ```
