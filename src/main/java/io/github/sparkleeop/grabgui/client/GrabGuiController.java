@@ -324,6 +324,10 @@ public final class GrabGuiController {
         sendActionBar(minecraft, summary.toString(), outcome.failed() > 0 ? ChatFormatting.YELLOW : ChatFormatting.GREEN);
         sendChat(minecraft, Component.literal("[GrabGUI] ").withStyle(ChatFormatting.GREEN)
                 .append(Component.literal(summary.toString()).withStyle(ChatFormatting.GRAY)));
+        if (outcome.message() != null && !outcome.message().isBlank()) {
+            sendChat(minecraft, Component.literal("GrabGUI: ").withStyle(ChatFormatting.YELLOW)
+                    .append(Component.literal(outcome.message()).withStyle(ChatFormatting.YELLOW)));
+        }
         if (!warnings.isEmpty()) {
             sendChat(minecraft, Component.literal("GrabGUI: ").withStyle(ChatFormatting.YELLOW)
                     .append(Component.literal(warnings.size() + " note(s), first: " + warnings.get(0)).withStyle(ChatFormatting.YELLOW)));

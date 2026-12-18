@@ -304,8 +304,23 @@ public final class GrabGuiCatalogueScreen extends Screen {
         graphics.fill(this.listX, this.listY, this.listX + this.listWidth, this.listY + this.listHeight, 0xFF181818);
 
         if (this.entries.isEmpty()) {
-            String text = truncate("No saved menus yet — grab a GUI or held item first.", this.listWidth - 8);
-            graphics.text(this.font, text, this.listX + 4, this.listY + 6, 0xAAAAAA);
+            int y = this.listY + 6;
+            graphics.text(this.font, truncate("No saved menus found.", this.listWidth - 8), this.listX + 4, y, 0xFFFFFF);
+            y += 12;
+            graphics.text(this.font, truncate("Grab a GUI (F6) or held item (F7) to record one here.", this.listWidth - 8),
+                    this.listX + 4, y, 0xAAAAAA);
+            y += 12;
+            int shown = 0;
+            for (String warning : this.scanWarnings) {
+                if (shown >= 6) {
+                    graphics.text(this.font, truncate("+ " + (this.scanWarnings.size() - shown) + " more (see latest.log)", this.listWidth - 8),
+                            this.listX + 4, y, 0xFFFFAA);
+                    break;
+                }
+                graphics.text(this.font, truncate(warning, this.listWidth - 8), this.listX + 4, y, 0xFFFFAA);
+                y += 12;
+                shown++;
+            }
             return;
         }
 

@@ -443,4 +443,69 @@ class CatalogueIntegrationTest {
         assertEquals(1, split.size());
         assertTrue(warnings.isEmpty());
     }
+    @Test
+    void paperFamilyBrandsUseThe256CharacterLimit() {
+        assertFalse(InventoryGiveService.allowsLongCommands("paper"));
+        assertFalse(InventoryGiveService.allowsLongCommands("Paper"));
+        assertFalse(InventoryGiveService.allowsLongCommands("folia"));
+        assertFalse(InventoryGiveService.allowsLongCommands("pufferfish"));
+        assertFalse(InventoryGiveService.allowsLongCommands("purpur"));
+        assertFalse(InventoryGiveService.allowsLongCommands("velocity"));
+        assertFalse(InventoryGiveService.allowsLongCommands(null));
+        assertFalse(InventoryGiveService.allowsLongCommands(""));
+        assertEquals(InventoryGiveService.PAPER_COMMAND_LIMIT, InventoryGiveService.commandLimitForBrand("paper"));
+
+        assertTrue(InventoryGiveService.allowsLongCommands("vanilla"));
+        assertTrue(InventoryGiveService.allowsLongCommands("fabric"));
+        assertTrue(InventoryGiveService.allowsLongCommands("spigot"));
+        assertEquals(InventoryGiveService.MAX_COMMAND_LENGTH, InventoryGiveService.commandLimitForBrand("vanilla"));
+    }
+
+    @Test
+    void narrowPlanKeepsEveryCommandWithinPaperLimit() {
+        // Simple item fits.
+        var stonePlan = InventoryGiveService.narrowPlanForStack(new ItemStack(Items.STONE, 5), registries);
+        assertEquals(1, stonePlan.commands().size());
+        assertEquals(0, stonePlan.skippedItems());
+        for (String command : stonePlan.commands()) {
+            assertTrue(command.length() <= 256, command);
+        }
+
+        // Shulker with simple contents: empty named box + one short give per item.
+        List<ItemStack> contents = new ArrayList<>();
+        contents.add(new ItemStack(Items.STONE, 64));
+        contents.add(new ItemStack(Items.TORCH, 16));
+        ItemStack shulker = new ItemStack(Items.SHULKER_BOX);
+        shulker.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(contents));
+        shulker.set(DataComponents.CUSTOM_NAME, Component.literal("GrabGUI: Kit"));
+        var plan = InventoryGiveService.narrowPlanForStack(shulker, registries);
+        assertTrue(plan.hadContainerContents());
+        assertEquals(0, plan.skippedItems());
+        assertEquals(3, plan.commands().size());
+        for (String command : plan.commands()) {
+            assertTrue(command.length() <= 256, command);
+        }
+        assertTrue(plan.commands().get(0).startsWith("give @s minecraft:shulker_box"));
+
+        // Oversized single item is skipped, never sent.
+        ItemStack huge = new ItemStack(Items.PAPER);
+        huge.set(DataComponents.CUSTOM_NAME, Component.literal("x".repeat(400)));
+        var hugePlan = InventoryGiveService.narrowPlanForStack(huge, registries);
+        assertTrue(hugePlan.commands().isEmpty());
+        assertEquals(1, hugePlan.skippedItems());
+
+        // Decorated item inside a shulker is skipped while simple contents still go through.
+        List<ItemStack> mixed = new ArrayList<>();
+        mixed.add(new ItemStack(Items.STONE));
+        ItemStack fancy = new ItemStack(Items.DIAMOND_SWORD);
+        fancy.set(DataComponents.CUSTOM_NAME, Component.literal("y".repeat(300)));
+        mixed.add(fancy);
+        ItemStack mixedShulker = new ItemStack(Items.SHULKER_BOX);
+        mixedShulker.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(mixed));
+        var mixedPlan = InventoryGiveService.narrowPlanForStack(mixedShulker, registries);
+        assertEquals(1, mixedPlan.skippedItems());
+        for (String command : mixedPlan.commands()) {
+            assertTrue(command.length() <= 256, command);
+        }
+    }
 }

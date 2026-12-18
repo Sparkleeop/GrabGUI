@@ -42,6 +42,40 @@ public final class InventoryGiveService {
      */
     public static final int MAX_COMMAND_LENGTH = 30000;
 
+    /**
+     * Paper-family servers (Paper, Folia, Pufferfish, Purpur, ...) decode player chat commands
+     * with a 256-character limit by default ({@code paper.maxChatCommandInputSize}); anything
+     * longer disconnects the player. Servers can raise it with
+     * {@code -Dpaper.maxChatCommandInputSize=32767} at startup.
+     */
+    public static final int PAPER_COMMAND_LIMIT = 256;
+
+    public static final String PAPER_LIMIT_GUIDANCE =
+            "This server limits player commands to 256 characters (Paper default 'paper.maxChatCommandInputSize'). "
+                    + "Restart the server with -Dpaper.maxChatCommandInputSize=32767 to allow full shulker giving.";
+
+    /**
+     * Brands known to use the vanilla 32767-character command limit. Everything else (Paper
+     * family, proxies, unknown/null brands) is treated conservatively as 256 so we never kick.
+     */
+    public static boolean allowsLongCommands(String serverBrand) {
+        if (serverBrand == null || serverBrand.isBlank()) {
+            return false;
+        }
+        String brand = serverBrand.trim().toLowerCase(java.util.Locale.ROOT);
+        if (brand.contains("paper") || brand.contains("folia") || brand.contains("pufferfish")
+                || brand.contains("purpur") || brand.contains("velocity") || brand.contains("mohist")
+                || brand.contains("youer") || brand.contains("cardboard")) {
+            return false;
+        }
+        return brand.contains("vanilla") || brand.contains("fabric")
+                || brand.contains("spigot") || brand.contains("craftbukkit") || brand.contains("quilt");
+    }
+
+    public static int commandLimitForBrand(String serverBrand) {
+        return allowsLongCommands(serverBrand) ? MAX_COMMAND_LENGTH : PAPER_COMMAND_LIMIT;
+    }
+
     private InventoryGiveService() {
     }
 
@@ -234,44 +268,164 @@ public final class InventoryGiveService {
             // If the client command tree is unavailable, still try sending the commands.
         }
 
+        String serverBrand = null;
+        try {
+            serverBrand = connection.serverBrand();
+        } catch (RuntimeException ignored) {
+            // Fall back to the conservative limit below.
+        }
+        int limit = commandLimitForBrand(serverBrand);
+        boolean longCommandsAllowed = limit > PAPER_COMMAND_LIMIT;
+        LOGGER.info("GrabGUI give: server brand '{}', command limit {}", serverBrand, limit);
+
         int given = 0;
         int failed = 0;
+        boolean guidanceNeeded = false;
         for (ItemStack stack : stacks) {
-            List<String> splitWarnings = new ArrayList<>();
-            List<ItemStack> toSend = splitForCommand(stack, minecraft.level.registryAccess(), splitWarnings);
-            for (String warning : splitWarnings) {
-                LOGGER.warn("GrabGUI give: {}", warning);
-            }
-            if (toSend.isEmpty()) {
-                failed++;
-                continue;
-            }
-            for (ItemStack sendStack : toSend) {
-                try {
-                    String command = buildGiveCommand(sendStack, minecraft.level.registryAccess());
-                    if (command.length() > MAX_COMMAND_LENGTH) {
-                        LOGGER.warn("Skipping an oversized /give command ({} chars) for {}", command.length(), sendStack.getHoverName().getString());
-                        failed++;
-                        continue;
-                    }
-                    connection.sendCommand(command);
-                    given++;
-                } catch (RuntimeException exception) {
-                    LOGGER.warn("Could not send a /give command for a catalogue stack", exception);
-                    failed++;
+            if (longCommandsAllowed) {
+                List<String> splitWarnings = new ArrayList<>();
+                List<ItemStack> toSend = splitForCommand(stack, minecraft.level.registryAccess(), splitWarnings);
+                for (String warning : splitWarnings) {
+                    LOGGER.warn("GrabGUI give: {}", warning);
                 }
+                if (toSend.isEmpty()) {
+                    failed++;
+                    continue;
+                }
+                for (ItemStack sendStack : toSend) {
+                    try {
+                        String command = buildGiveCommand(sendStack, minecraft.level.registryAccess());
+                        if (command.length() > limit) {
+                            LOGGER.warn("Skipping an oversized /give command ({} chars) for {}", command.length(), sendStack.getHoverName().getString());
+                            failed++;
+                            continue;
+                        }
+                        connection.sendCommand(command);
+                        given++;
+                    } catch (RuntimeException exception) {
+                        LOGGER.warn("Could not send a /give command for a catalogue stack", exception);
+                        failed++;
+                    }
+                }
+            } else {
+                NarrowPlan plan = narrowPlanForStack(stack, minecraft.level.registryAccess());
+                if (plan.skippedItems() > 0 || plan.hadContainerContents()) {
+                    guidanceNeeded = true;
+                }
+                for (String warning : plan.warnings()) {
+                    LOGGER.warn("GrabGUI give: {}", warning);
+                }
+                if (plan.commands().isEmpty()) {
+                    failed++;
+                    continue;
+                }
+                for (String command : plan.commands()) {
+                    try {
+                        if (command.length() > limit) {
+                            LOGGER.warn("Skipping a command over the server limit ({} chars)", command.length());
+                            failed++;
+                            guidanceNeeded = true;
+                            continue;
+                        }
+                        connection.sendCommand(command);
+                        given++;
+                    } catch (RuntimeException exception) {
+                        LOGGER.warn("Could not send a (short) /give command for a catalogue stack", exception);
+                        failed++;
+                    }
+                }
+                failed += plan.skippedItems();
             }
         }
         if (given == 0) {
-            return new GiveOutcome(false, 0, failed, "COMMAND",
-                    "Could not give the items. Check that you are OP on this server and try again.");
+            String message = "Could not give the items. Check that you are OP on this server and try again.";
+            if (guidanceNeeded) {
+                message += " " + PAPER_LIMIT_GUIDANCE;
+            }
+            return new GiveOutcome(false, 0, failed, "COMMAND", message);
         }
-        return new GiveOutcome(true, given, failed, "COMMAND", "");
+        String message = guidanceNeeded ? PAPER_LIMIT_GUIDANCE : "";
+        return new GiveOutcome(true, given, failed, "COMMAND", message);
     }
 
     public record GiveOutcome(boolean success, int given, int failed, String mode, String message) {
     }
 
+
+
+    /**
+     * Plan for delivering one stack under a very small command limit (Paper's 256 default).
+     * Shulker boxes are given empty (named when that fits); their contents are then given as
+     * individual short {@code /give} commands when they fit, and skipped with a warning when not.
+     * Every returned command is guaranteed to be within {@link #PAPER_COMMAND_LIMIT} characters.
+     */
+    public record NarrowPlan(List<String> commands, int skippedItems, boolean hadContainerContents, List<String> warnings) {
+    }
+
+    public static NarrowPlan narrowPlanForStack(ItemStack stack, HolderLookup.Provider registries) {
+        List<String> commands = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        int skipped = 0;
+        boolean hadContents = false;
+        if (stack == null || stack.isEmpty()) {
+            return new NarrowPlan(commands, 0, false, warnings);
+        }
+
+        ItemContainerContents container = stack.get(DataComponents.CONTAINER);
+        boolean isShulker = stack.typeHolder().getRegisteredName().endsWith("shulker_box");
+        if (container != null && isShulker) {
+            var withSize = net.minecraft.core.NonNullList.withSize(SHULKER_SLOTS, ItemStack.EMPTY);
+            container.copyInto(withSize);
+            List<ItemStack> contents = new ArrayList<>(withSize);
+            boolean anyContents = contents.stream().anyMatch(item -> !item.isEmpty());
+            hadContents = anyContents;
+
+            // Empty (named) shulker first: short enough to fit the limit in practice.
+            ItemStack emptyBox = new ItemStack(stack.getItem());
+            Component customName = stack.get(DataComponents.CUSTOM_NAME);
+            if (customName != null) {
+                emptyBox.set(DataComponents.CUSTOM_NAME, customName.copy());
+            }
+            String boxCommand = buildGiveCommand(emptyBox, registries);
+            if (boxCommand.length() <= PAPER_COMMAND_LIMIT) {
+                commands.add(boxCommand);
+            } else {
+                ItemStack unnamed = new ItemStack(stack.getItem());
+                String unnamedCommand = buildGiveCommand(unnamed, registries);
+                if (unnamedCommand.length() <= PAPER_COMMAND_LIMIT) {
+                    commands.add(unnamedCommand);
+                    warnings.add("Gave the shulker box without its name (name would exceed the 256-character server command limit).");
+                } else {
+                    skipped++;
+                    warnings.add("Could not give the shulker box itself within the 256-character server command limit.");
+                }
+            }
+
+            for (ItemStack item : contents) {
+                if (item.isEmpty()) {
+                    continue;
+                }
+                String itemCommand = buildGiveCommand(item.copy(), registries);
+                if (itemCommand.length() <= PAPER_COMMAND_LIMIT) {
+                    commands.add(itemCommand);
+                } else {
+                    skipped++;
+                    warnings.add("Skipped '" + item.getHoverName().getString() + "' ("
+                            + itemCommand.length() + " chars) because it exceeds the 256-character server command limit.");
+                }
+            }
+        } else {
+            String command = buildGiveCommand(stack, registries);
+            if (command.length() <= PAPER_COMMAND_LIMIT) {
+                commands.add(command);
+            } else {
+                skipped++;
+                warnings.add("Skipped '" + stack.getHoverName().getString() + "' ("
+                        + command.length() + " chars) because it exceeds the 256-character server command limit.");
+            }
+        }
+        return new NarrowPlan(commands, skipped, hadContents, warnings);
+    }
 
     /**
      * Splits a stack into one or more stacks whose {@code /give} commands fit the packet length
