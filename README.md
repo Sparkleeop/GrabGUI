@@ -1,3 +1,23 @@
+<p align="center">
+  <img src="src/main/resources/assets/grabgui/icon.png" width="128" alt="GrabGUI logo" />
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Minecraft-26.3-62A63B?style=for-the-badge&logo=minecraft&logoColor=white" />
+  <img src="https://img.shields.io/badge/Loader-Fabric-DDBB77?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/Environment-Client--Side-blue?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/License-MIT-purple?style=for-the-badge" />
+</p>
+
+<p align="center">
+  <b>Capture Minecraft server GUIs. Export menus. Preserve items.</b>
+</p>
+
+<p align="center">
+  A client-side Fabric mod that captures server menus and held items, exporting them as DeluxeMenus YAML or lossless JSON.
+  No server-side installation required.
+</p>
+
 # GrabGUI
 
 A client-side Fabric mod for **Minecraft 26.3** that captures server GUIs and held items and exports them as **DeluxeMenus YAML** or **JSON**.
