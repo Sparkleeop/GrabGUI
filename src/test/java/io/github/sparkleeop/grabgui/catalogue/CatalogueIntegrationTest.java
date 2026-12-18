@@ -350,4 +350,97 @@ class CatalogueIntegrationTest {
         assertEquals(1, inside.size());
         assertEquals(5, inside.get(0).getCount());
     }
+    @Test
+    void yamlOnlyDirectoryImportsIntoFreshService() throws IOException {
+        Path exportDir = Files.createDirectories(this.tempDir.resolve("grabgui-exports"));
+        // Simulate a menu grabbed with an older version: only the YAML file exists on disk.
+        Map<String, Object> options = new LinkedHashMap<>();
+        options.put("display_name", "&r&6Shop Stone");
+        CapturedItem stone = new CapturedItem("minecraft:stone", 1, rawStone(), "STONE", "stone", options, List.of());
+        CapturedMenu menu = new CapturedMenu(
+                "0.1.1", "26.3", Instant.parse("2026-12-18T09:00:00Z"), "play.example.com", "minecraft:generic_9x1",
+                JsonParser.parseString("{\"text\":\"Old Shop\"}"), "&6Old Shop", "Old Shop", 1, 9,
+                List.of(CapturedSlot.at(3, stone)), List.of());
+        GrabGuiConfig config = new GrabGuiConfig();
+        config.normalize();
+        Files.writeString(exportDir.resolve("grabgui-20261218-090000.yml"),
+                DeluxeMenusExporter.exportMenu(menu, config, "grabgui-20261218-090000.yml"), StandardCharsets.UTF_8);
+
+        CatalogueService fresh = new CatalogueService(this.tempDir.resolve("config").resolve("grabgui-catalogue.json"));
+        fresh.load();
+        CatalogueService.CatalogueContents contents = fresh.loadMerged(List.of(exportDir), registries);
+        assertEquals(1, contents.entries().size(), "scanWarnings=" + contents.scanWarnings());
+        assertEquals(CatalogueEntry.ORIGIN_YAML_FILE, contents.entries().get(0).origin());
+        assertEquals("minecraft:stone", contents.entries().get(0).items().get(0).itemId());
+    }
+
+    @Test
+    void recordedEntriesSurviveFreshServiceLoad() throws IOException {
+        Path storeFile = this.tempDir.resolve("config").resolve("grabgui-catalogue.json");
+        CapturedItem stone = CapturedItem.of("minecraft:stone", 1, rawStone(), "STONE", "stone", Map.of());
+        CapturedMenu menu = new CapturedMenu(
+                "0.2.0", "26.3", Instant.parse("2026-12-18T16:00:00Z"), "play.example.com", "minecraft:generic_9x1",
+                JsonParser.parseString("{\"text\":\"New Shop\"}"), "New Shop", "New Shop", 1, 9,
+                List.of(CapturedSlot.at(0, stone)), List.of());
+        CatalogueService first = new CatalogueService(storeFile);
+        first.load();
+        first.recordMenu(menu, this.tempDir.resolve("exports").resolve("new.yml"));
+        first.recordHeldItem(stone, "play.example.com", Instant.parse("2026-12-18T16:05:00Z"));
+
+        CatalogueService second = new CatalogueService(storeFile);
+        second.load();
+        assertEquals(2, second.recordedEntries().size());
+        var merged = second.loadMerged(List.of(this.tempDir.resolve("exports")), registries);
+        assertEquals(2, merged.entries().size(), "scanWarnings=" + merged.scanWarnings());
+    }
+    @Test
+    void oversizedShulkerGiveIsSplitUnderCommandLimit() {
+        List<ItemStack> contents = new ArrayList<>();
+        for (int i = 0; i < 27; i++) {
+            ItemStack stone = new ItemStack(Items.STONE);
+            stone.set(DataComponents.CUSTOM_NAME, Component.literal("Stone " + i + " " + "x".repeat(2000)));
+            contents.add(stone);
+        }
+        ItemStack shulker = new ItemStack(Items.SHULKER_BOX);
+        shulker.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(contents));
+        shulker.set(DataComponents.CUSTOM_NAME, Component.literal("GrabGUI: Huge Menu"));
+
+        String fullCommand = InventoryGiveService.buildGiveCommand(shulker, registries);
+        assertTrue(fullCommand.length() > 32767, "test setup must exceed the packet limit, was " + fullCommand.length());
+
+        List<String> warnings = new ArrayList<>();
+        List<ItemStack> split = InventoryGiveService.splitForCommand(shulker, registries, warnings);
+        assertTrue(split.size() > 1, "oversized shulker should split, got " + split.size());
+        int restoredItems = 0;
+        for (ItemStack box : split) {
+            String command = InventoryGiveService.buildGiveCommand(box, registries);
+            assertTrue(command.length() <= InventoryGiveService.MAX_COMMAND_LENGTH,
+                    "split command too long: " + command.length());
+            assertTrue(command.length() <= 32767, "split command exceeds packet limit: " + command.length());
+            var container = box.get(DataComponents.CONTAINER);
+            assertNotNull(container);
+            restoredItems += container.nonEmptyItemCopyStream().toList().size();
+        }
+        assertEquals(27, restoredItems);
+    }
+
+    @Test
+    void singleOversizedItemIsSkippedInsteadOfSent() {
+        ItemStack huge = new ItemStack(Items.PAPER);
+        huge.set(DataComponents.CUSTOM_NAME, Component.literal("x".repeat(40000)));
+        List<String> warnings = new ArrayList<>();
+        List<ItemStack> split = InventoryGiveService.splitForCommand(huge, registries, warnings);
+        assertTrue(split.isEmpty());
+        assertFalse(warnings.isEmpty());
+        assertTrue(warnings.stream().anyMatch(w -> w.contains("too large")));
+    }
+
+    @Test
+    void smallStacksPassThroughUnsplitted() {
+        ItemStack stone = new ItemStack(Items.STONE, 5);
+        List<String> warnings = new ArrayList<>();
+        List<ItemStack> split = InventoryGiveService.splitForCommand(stone, registries, warnings);
+        assertEquals(1, split.size());
+        assertTrue(warnings.isEmpty());
+    }
 }

@@ -4,10 +4,7 @@ import com.google.gson.JsonObject;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
-import org.yaml.snakeyaml.Yaml;
-
 import java.io.IOException;
-import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -118,14 +115,11 @@ public final class YamlCatalogueImporter {
         );
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> readYaml(Path file) throws IOException {
-        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            Object loaded = new Yaml().load(reader);
-            if (loaded instanceof Map<?, ?> map) {
-                return (Map<String, Object>) map;
-            }
-            return null;
+        String content = Files.readString(file, StandardCharsets.UTF_8);
+        try {
+            Map<String, Object> parsed = MiniYaml.parse(content);
+            return parsed.isEmpty() ? null : parsed;
         } catch (RuntimeException exception) {
             throw new IOException("Invalid YAML in " + file.getFileName() + ": " + exception.getMessage(), exception);
         }

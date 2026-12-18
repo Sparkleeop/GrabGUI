@@ -220,12 +220,31 @@ public final class GrabGuiController {
         } catch (RuntimeException exception) {
             LOGGER.warn("Could not resolve the catalogue output directory", exception);
         }
-        Path defaultDirectory = this.gameDirectory.resolve("grabgui-exports").toAbsolutePath().normalize();
-        if (!directories.contains(defaultDirectory)) {
-            directories.add(defaultDirectory);
+        for (String folderName : new String[]{"grabgui-exports", "graggui-exports"}) {
+            Path candidate = this.gameDirectory.resolve(folderName).toAbsolutePath().normalize();
+            if (!directories.contains(candidate)) {
+                directories.add(candidate);
+            }
         }
         var registries = minecraft != null && minecraft.level != null ? minecraft.level.registryAccess() : null;
-        return this.catalogueService.loadMerged(directories, registries);
+        try {
+            CatalogueService.CatalogueContents contents = this.catalogueService.loadMerged(directories, registries);
+            if (contents.entries().isEmpty() && contents.scanWarnings().isEmpty()) {
+                java.util.List<String> warnings = new ArrayList<>(contents.scanWarnings());
+                warnings.add("No saved menus found in " + directories.stream()
+                        .map(path -> ExportPaths.forDisplay(this.gameDirectory, path))
+                        .distinct().reduce((a, b) -> a + ", " + b).orElse("grabgui-exports")
+                        + ". Grab a GUI (F6) or held item (F7) and it will be recorded here.");
+                return new CatalogueService.CatalogueContents(contents.entries(), warnings);
+            }
+            return contents;
+        } catch (Throwable exception) {
+            LOGGER.error("Could not load the GrabGUI catalogue", exception);
+            return new CatalogueService.CatalogueContents(List.of(),
+                    List.of("Catalogue load failed: " + exception.getClass().getSimpleName()
+                            + (exception.getMessage() == null ? "" : " - " + exception.getMessage())
+                            + " (see latest.log)"));
+        }
     }
 
     public boolean deleteCatalogueEntry(CatalogueEntry entry) throws IOException {
@@ -313,17 +332,19 @@ public final class GrabGuiController {
 
     private void recordMenuInCatalogue(CapturedMenu menu, Path sourceFile) {
         try {
-            this.catalogueService.recordMenu(menu, sourceFile);
+            CatalogueEntry recorded = this.catalogueService.recordMenu(menu, sourceFile);
+            LOGGER.info("Recorded catalogue entry '{}' ({} item(s)) from {}", recorded.displayTitle(), recorded.items().size(), sourceFile);
         } catch (RuntimeException exception) {
-            LOGGER.warn("Could not record the grabbed menu in the catalogue", exception);
+            LOGGER.error("Could not record the grabbed menu in the catalogue", exception);
         }
     }
 
     private void recordHeldItemInCatalogue(Minecraft minecraft, CapturedItem item) {
         try {
-            this.catalogueService.recordHeldItem(item, MenuCapture.resolveSourceServer(minecraft), Instant.now());
+            CatalogueEntry recorded = this.catalogueService.recordHeldItem(item, MenuCapture.resolveSourceServer(minecraft), Instant.now());
+            LOGGER.info("Recorded held item '{}' in the catalogue", recorded.displayTitle());
         } catch (RuntimeException exception) {
-            LOGGER.warn("Could not record the held item in the catalogue", exception);
+            LOGGER.error("Could not record the held item in the catalogue", exception);
         }
     }
 

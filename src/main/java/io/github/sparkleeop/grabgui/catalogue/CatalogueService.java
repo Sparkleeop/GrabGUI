@@ -17,10 +17,15 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * Owns the recorded catalogue entries and merges them with export files found on disk.
  */
 public final class CatalogueService {
+    private static final Logger LOGGER = LoggerFactory.getLogger("GrabGUI");
+
     private final Path storeFile;
     private final List<CatalogueEntry> recorded = new ArrayList<>();
     private boolean loaded;
@@ -182,11 +187,18 @@ public final class CatalogueService {
                     if (imported != null) {
                         byKey.put(normalized, imported);
                     }
-                } catch (IOException | RuntimeException exception) {
-                    scanWarnings.add(file.getFileName() + ": " + exception.getMessage());
+                } catch (Throwable exception) {
+                    // One bad file (or a missing optional class) must never empty the whole catalogue.
+                    LOGGER.warn("Could not import catalogue file {}", file, exception);
+                    scanWarnings.add(file.getFileName() + ": " + exception.getClass().getSimpleName()
+                            + (exception.getMessage() == null ? "" : " - " + exception.getMessage()));
                 }
             }
         }
+
+        LOGGER.info("GrabGUI catalogue: {} recorded entr{}; scanned {}; {} entr{} total, {} warning(s)",
+                this.recorded.size(), this.recorded.size() == 1 ? "y" : "ies",
+                directories, byKey.size(), byKey.size() == 1 ? "y" : "ies", scanWarnings.size());
 
         List<CatalogueEntry> entries = new ArrayList<>(byKey.values());
         entries.sort(Comparator
@@ -260,8 +272,9 @@ public final class CatalogueService {
     private void persistQuietly() {
         try {
             persist();
-        } catch (IOException ignored) {
+        } catch (IOException | RuntimeException exception) {
             // Recording must never break a grab; the export file itself is the primary output.
+            LOGGER.warn("Could not persist the GrabGUI catalogue to {}; entries will only last this session", this.storeFile, exception);
         }
     }
 

@@ -36,6 +36,12 @@ public final class InventoryGiveService {
 
     public static final int SHULKER_SLOTS = 27;
 
+    /**
+     * Vanilla chat-command packets allow at most 32767 characters; exceeding it breaks the
+     * connection (kick). Stay comfortably below that so large shulker gives are split instead.
+     */
+    public static final int MAX_COMMAND_LENGTH = 30000;
+
     private InventoryGiveService() {
     }
 
@@ -231,13 +237,29 @@ public final class InventoryGiveService {
         int given = 0;
         int failed = 0;
         for (ItemStack stack : stacks) {
-            try {
-                String command = buildGiveCommand(stack, minecraft.level.registryAccess());
-                connection.sendCommand(command);
-                given++;
-            } catch (RuntimeException exception) {
-                LOGGER.warn("Could not send a /give command for a catalogue stack", exception);
+            List<String> splitWarnings = new ArrayList<>();
+            List<ItemStack> toSend = splitForCommand(stack, minecraft.level.registryAccess(), splitWarnings);
+            for (String warning : splitWarnings) {
+                LOGGER.warn("GrabGUI give: {}", warning);
+            }
+            if (toSend.isEmpty()) {
                 failed++;
+                continue;
+            }
+            for (ItemStack sendStack : toSend) {
+                try {
+                    String command = buildGiveCommand(sendStack, minecraft.level.registryAccess());
+                    if (command.length() > MAX_COMMAND_LENGTH) {
+                        LOGGER.warn("Skipping an oversized /give command ({} chars) for {}", command.length(), sendStack.getHoverName().getString());
+                        failed++;
+                        continue;
+                    }
+                    connection.sendCommand(command);
+                    given++;
+                } catch (RuntimeException exception) {
+                    LOGGER.warn("Could not send a /give command for a catalogue stack", exception);
+                    failed++;
+                }
             }
         }
         if (given == 0) {
@@ -248,6 +270,112 @@ public final class InventoryGiveService {
     }
 
     public record GiveOutcome(boolean success, int given, int failed, String mode, String message) {
+    }
+
+
+    /**
+     * Splits a stack into one or more stacks whose {@code /give} commands fit the packet length
+     * limit. Shulker boxes are repacked greedily (contents keep their order); a non-shulker stack
+     * that is oversized on its own yields an empty list and a warning.
+     */
+    public static List<ItemStack> splitForCommand(ItemStack stack, HolderLookup.Provider registries, List<String> warnings) {
+        if (stack == null || stack.isEmpty()) {
+            return List.of();
+        }
+        String command;
+        try {
+            command = buildGiveCommand(stack, registries);
+        } catch (RuntimeException exception) {
+            warnings.add("Could not encode '" + stack.getHoverName().getString() + "' for /give: " + exception.getMessage());
+            return List.of();
+        }
+        if (command.length() <= MAX_COMMAND_LENGTH) {
+            return List.of(stack);
+        }
+
+        ItemContainerContents container = stack.get(DataComponents.CONTAINER);
+        boolean isShulker = stack.typeHolder().getRegisteredName().endsWith("shulker_box");
+        if (container == null || !isShulker) {
+            warnings.add("'" + stack.getHoverName().getString() + "' is too large for a single /give command ("
+                    + command.length() + " chars) and was skipped.");
+            return List.of();
+        }
+
+        var withSize = net.minecraft.core.NonNullList.withSize(SHULKER_SLOTS, ItemStack.EMPTY);
+        container.copyInto(withSize);
+        java.util.List<ItemStack> contents = new ArrayList<>(withSize);
+
+        Component customName = stack.get(DataComponents.CUSTOM_NAME);
+        List<ItemStack> boxes = new ArrayList<>();
+        List<ItemStack> current = new ArrayList<>();
+        for (int i = 0; i < SHULKER_SLOTS; i++) {
+            current.add(ItemStack.EMPTY);
+        }
+        int currentCount = 0;
+        for (ItemStack item : contents) {
+            if (item.isEmpty()) {
+                continue;
+            }
+            // Try placing the item in the current box at the next sequential slot.
+            List<ItemStack> trialContents = new ArrayList<>(current);
+            trialContents.set(currentCount, item.copy());
+            ItemStack trialBox = buildShulker(trialContents, customName);
+            String trialCommand;
+            try {
+                trialCommand = buildGiveCommand(trialBox, registries);
+            } catch (RuntimeException exception) {
+                warnings.add("Skipped an item that could not be encoded for /give: " + exception.getMessage());
+                continue;
+            }
+            if (trialCommand.length() <= MAX_COMMAND_LENGTH) {
+                current.set(currentCount, item.copy());
+                currentCount++;
+                continue;
+            }
+            if (currentCount > 0) {
+                boxes.add(buildShulker(current, customName));
+                current = new ArrayList<>();
+                for (int i = 0; i < SHULKER_SLOTS; i++) {
+                    current.add(ItemStack.EMPTY);
+                }
+                currentCount = 0;
+                trialContents = new ArrayList<>(current);
+                trialContents.set(0, item.copy());
+                trialBox = buildShulker(trialContents, customName);
+                try {
+                    trialCommand = buildGiveCommand(trialBox, registries);
+                } catch (RuntimeException exception) {
+                    warnings.add("Skipped an item that could not be encoded for /give: " + exception.getMessage());
+                    continue;
+                }
+                if (trialCommand.length() > MAX_COMMAND_LENGTH) {
+                    warnings.add("Skipped '" + item.getHoverName().getString()
+                            + "' because even alone it exceeds the /give command size limit.");
+                    continue;
+                }
+                current.set(0, item.copy());
+                currentCount = 1;
+            } else {
+                warnings.add("Skipped '" + item.getHoverName().getString()
+                        + "' because even alone it exceeds the /give command size limit.");
+            }
+        }
+        if (currentCount > 0) {
+            boxes.add(buildShulker(current, customName));
+        }
+        if (boxes.size() > 1) {
+            warnings.add("Split an oversized shulker into " + boxes.size() + " boxes to fit the /give command size limit.");
+        }
+        return boxes;
+    }
+
+    private static ItemStack buildShulker(List<ItemStack> contents27, Component customName) {
+        ItemStack shulker = new ItemStack(Items.SHULKER_BOX);
+        shulker.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(contents27));
+        if (customName != null) {
+            shulker.set(DataComponents.CUSTOM_NAME, customName.copy());
+        }
+        return shulker;
     }
 
     /**
