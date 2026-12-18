@@ -177,7 +177,7 @@ public final class MenuCapture {
         }
     }
 
-    private static String resolveSourceServer(Minecraft minecraft) {
+    public static String resolveSourceServer(Minecraft minecraft) {
         ServerData server = minecraft.getCurrentServer();
         if (server != null) {
             if (server.ip != null && !server.ip.isBlank()) {

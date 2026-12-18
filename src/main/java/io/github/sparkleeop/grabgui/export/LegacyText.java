@@ -71,6 +71,9 @@ public final class LegacyText {
         if (color != null && !color.equals(state.color)) {
             output.append(colorCode(color));
             state.color = color;
+            // Vanilla/Adventure legacy color codes reset formatting, so decorations that are
+            // still active must be emitted again after the color code.
+            state.clearDecorations();
         }
         if (bold && !state.bold) {
             output.append("&l");
@@ -140,6 +143,10 @@ public final class LegacyText {
 
         private void reset() {
             this.color = null;
+            this.clearDecorations();
+        }
+
+        private void clearDecorations() {
             this.bold = false;
             this.italic = false;
             this.underlined = false;

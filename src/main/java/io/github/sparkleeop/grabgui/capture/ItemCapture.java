@@ -140,6 +140,13 @@ public final class ItemCapture {
         return new CapturedItem(itemId, stack.getCount(), rawJson, material, keyBase, options, List.copyOf(warnings));
     }
 
+    /**
+     * Encodes a stack with Minecraft's item-stack JSON codec (used by catalogue reconstruction too).
+     */
+    public static JsonObject encodeRawJson(ItemStack stack, HolderLookup.Provider registryAccess, List<String> warnings) {
+        return encodeItemJson(stack, registryAccess, warnings);
+    }
+
     private static JsonObject encodeItemJson(ItemStack stack, HolderLookup.Provider registryAccess, List<String> warnings) {
         if (registryAccess != null) {
             try {

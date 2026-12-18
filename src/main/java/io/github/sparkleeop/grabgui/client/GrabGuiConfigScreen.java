@@ -124,15 +124,18 @@ public final class GrabGuiConfigScreen extends Screen {
                 .bounds(controlX, row5, CONTROL_WIDTH, 20)
                 .build());
 
-        int buttonWidth = 150;
-        int gap = 16;
-        int buttonsX = this.panelX + (PANEL_WIDTH - (buttonWidth * 2 + gap)) / 2;
+        int buttonWidth = 100;
+        int gap = 8;
+        int buttonsX = this.panelX + (PANEL_WIDTH - (buttonWidth * 3 + gap * 2)) / 2;
         int buttonsY = this.panelY + 232;
-        addRenderableWidget(Button.builder(Component.translatable("grabgui.config.save"), button -> this.save())
+        addRenderableWidget(Button.builder(Component.translatable("grabgui.catalogue.open_button"), button -> this.openCatalogue())
                 .bounds(buttonsX, buttonsY, buttonWidth, 20)
                 .build());
-        addRenderableWidget(Button.builder(Component.translatable("grabgui.config.cancel"), button -> this.onClose())
+        addRenderableWidget(Button.builder(Component.translatable("grabgui.config.save"), button -> this.save())
                 .bounds(buttonsX + buttonWidth + gap, buttonsY, buttonWidth, 20)
+                .build());
+        addRenderableWidget(Button.builder(Component.translatable("grabgui.config.cancel"), button -> this.onClose())
+                .bounds(buttonsX + (buttonWidth + gap) * 2, buttonsY, buttonWidth, 20)
                 .build());
     }
 
@@ -152,12 +155,26 @@ public final class GrabGuiConfigScreen extends Screen {
                 .withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.GRAY);
     }
 
-    private void save() {
-        GrabGuiConfig edited = this.working.copy();
-        edited.setOutputDirectory(this.outputDirectoryBox.getValue());
-        edited.setMenuName(this.menuNameBox.getValue());
-        edited.setOpenCommand(this.openCommandBox.getValue());
+    private void saveFieldsToWorking() {
+        if (this.outputDirectoryBox != null) {
+            this.working.setOutputDirectory(this.outputDirectoryBox.getValue());
+        }
+        if (this.menuNameBox != null) {
+            this.working.setMenuName(this.menuNameBox.getValue());
+        }
+        if (this.openCommandBox != null) {
+            this.working.setOpenCommand(this.openCommandBox.getValue());
+        }
+    }
 
+    private void openCatalogue() {
+        saveFieldsToWorking();
+        this.controller.openCatalogue(this.minecraft, this);
+    }
+
+    private void save() {
+        saveFieldsToWorking();
+        GrabGuiConfig edited = this.working.copy();
         String error = this.controller.saveConfigFromScreen(edited);
         if (error != null) {
             this.errorMessage = Component.literal(error).withStyle(ChatFormatting.RED);

@@ -78,12 +78,13 @@ class LegacyTextTest {
     }
 
     @Test
-    void colorChangesDoNotResetOtherDecorations() {
+    void colorChangesReemitActiveDecorations() {
         MutableComponent root = Component.literal("Red")
                 .withStyle(Style.EMPTY.withColor(ChatFormatting.RED).withBold(true));
         root.append(Component.literal("Blue").withStyle(Style.EMPTY.withColor(ChatFormatting.BLUE)));
 
-        assertEquals("&c&lRed&9Blue", LegacyText.toLegacy(root));
+        // Vanilla color codes reset formatting, so bold is emitted again after the new color.
+        assertEquals("&c&lRed&9&lBlue", LegacyText.toLegacy(root));
     }
 
     @Test

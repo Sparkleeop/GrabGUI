@@ -9,6 +9,7 @@ GrabGUI reads only what the server already sends to your client. No server-side 
 - **Grab GUI** (`F6` by default): captures the container GUI currently open (for example a DeluxeMenus menu or a chest GUI) and writes it to a timestamped export file.
 - **Grab Held Item** (`F7` by default): copies only the item in your main hand to the clipboard as a ready-to-paste DeluxeMenus item entry or as a JSON item object. No file is written.
 - **Open Settings** (`F8` by default): in-game settings screen for switching export format and editing the other options.
+- **Saved Menus Catalogue**: every grabbed menu and held item is recorded, and existing `grabgui-exports/` JSON/DeluxeMenus YAML files are listed too. Give a whole menu packed into shulker box(es), or give single items, on any server where you are OP (see [Saved menus catalogue](#saved-menus-catalogue)).
 - **Two export formats**, selected in-game or in `config/grabgui.json`:
   - `DELUXEMENUS`: a `.yml` file compatible with DeluxeMenus menus, plus copy-to-clipboard.
   - `JSON`: a pretty-printed `.json` document with every item preserved losslessly using Minecraft's item-stack JSON codec.
@@ -28,7 +29,7 @@ GrabGUI reads only what the server already sends to your client. No server-side 
 ## Installation
 
 1. Install Fabric Loader for Minecraft 26.3.
-2. Put [Fabric API](https://modrinth.com/mod/fabric-api) and `grabgui-0.1.1.jar` into your `mods` folder.
+2. Put [Fabric API](https://modrinth.com/mod/fabric-api) and `grabgui-0.2.0.jar` into your `mods` folder.
 3. Launch the game. GrabGUI is client-only (`environment: client`).
 
 ## Using GrabGUI
@@ -47,6 +48,22 @@ Hold an item in your main hand and press **Grab Held Item** (`F7` by default). T
 
 - In **DeluxeMenus** mode, the clipboard receives an indented YAML snippet for the `items:` section, with `slot: 0` as a placeholder.
 - In **JSON** mode, the clipboard receives the item's JSON object (`id`, `count`, and its component patch).
+
+### Saved menus catalogue
+
+Press **F8** to open Settings, then **Catalogue** to open the saved-menus catalogue.
+
+- The left pane lists saved menus and held items (newest first) with title, capture time, item count and origin. Use the mouse wheel to scroll.
+- The right pane previews the selected entry's items. Each item row has **Give** (give just that item) and **Shulker** (give just that item inside its own shulker box).
+- **Give in Shulker** packs the whole menu into one or more named shulker boxes (`GrabGUI: <menu title>`), preserving menu slot positions in 27-slot chunks. Menus over 27 slots use multiple boxes.
+- **Delete** removes the catalogue entry and, for file-backed entries, deletes the source export file so it does not reappear. **Refresh** rescans the export folders.
+- **Back** returns to Settings (unsaved settings edits are kept).
+
+**How giving works**
+
+- Grabbed menus and held items are recorded with full item data in `config/grabgui-catalogue.json`, so catalogue entries restore exactly even when the export format is DeluxeMenus YAML. Existing files in your output folder (and the default `grabgui-exports/` folder) are also imported: JSON exports restore losslessly, DeluxeMenus YAML exports are reconstructed on a best-effort basis (plugin/custom materials and dynamic heads cannot be restored).
+- In singleplayer (or when you host the integrated server), items are inserted directly into your server-side inventory.
+- On a remote server, GrabGUI sends real `/give` commands, which require you to be OP there (permission level 2). If `/give` is not available to you, GrabGUI tells you instead of pretending to work. Make sure you have a free inventory slot for each shulker box.
 
 ### DeluxeMenus setup
 
@@ -75,7 +92,7 @@ The JSON format is intended for tooling, backups and lossless round-tripping. Me
 {
   "schema": "grabgui.menu",
   "schema_version": 1,
-  "generator": { "name": "GrabGUI", "version": "0.1.1" },
+  "generator": { "name": "GrabGUI", "version": "0.2.0" },
   "captured_at": "2026-12-18T14:30:00Z",
   "minecraft_version": "26.3",
   "source": { "server": "play.example.com", "menu_type": "minecraft:generic_9x3" },
@@ -136,6 +153,8 @@ Settings live in `config/grabgui.json` and can be edited there or through the in
 | `openCommand` | `grabgui` | DeluxeMenus `open_command` value (without slash). A leading `/` is stripped and the value is normalized. |
 | `registerCommand` | `true` | When true, DeluxeMenus files include `register_command: true` so the open command is registered. |
 
+Recorded catalogue entries (full item snapshots) are stored separately in `config/grabgui-catalogue.json`; delete that file to clear recorded history. Export files in the output folder remain listed in the catalogue until deleted from there as well.
+
 ### File naming
 
 GUI exports are written as `<menuName>-<yyyyMMdd-HHmmss>.<ext>` using UTC time. If that name already exists, `-2`, `-3`, and so on are appended. Grab Held Item does not write a file.
@@ -193,12 +212,12 @@ Java 25 is required.
 
 ```bash
 ./gradlew build
-# jar: build/libs/grabgui-0.1.1.jar
+# jar: build/libs/grabgui-0.2.0.jar
 # run tests only:
 ./gradlew test
 ```
 
-The test suite covers layout mapping, YAML/JSON generation, legacy text conversion, config handling, path naming, and live Minecraft item capture (components, enchantments, base/custom potion effects with duration scaling, trims, banners, heads and attributes) against the real 26.3 codec.
+The test suite covers layout mapping, YAML/JSON generation, legacy text conversion/parsing, config handling, path naming, catalogue store/import/merge/delete, shulker packing and `/give` command round-tripping through Minecraft's own item parser, and live Minecraft item capture (components, enchantments, base/custom potion effects with duration scaling, trims, banners, heads and attributes) against the real 26.3 codec.
 
 ## Project layout
 
@@ -206,6 +225,7 @@ The test suite covers layout mapping, YAML/JSON generation, legacy text conversi
 src/main/java/io/github/sparkleeop/grabgui/
   GrabGuiClient.java          client entrypoint, key mappings, tick handling
   capture/                    GUI/item capture and slot layout (Minecraft-facing)
+  catalogue/                  saved-menus catalogue: store, JSON/YAML importers, DeluxeMenus reconstruction
   config/                     config model, format enum, JSON store
   export/                     DeluxeMenus YAML, JSON, legacy text, path helpers
   client/                     controller and settings screen

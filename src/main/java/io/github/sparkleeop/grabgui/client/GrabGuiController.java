@@ -5,6 +5,9 @@ import io.github.sparkleeop.grabgui.capture.CapturedItem;
 import io.github.sparkleeop.grabgui.capture.CapturedMenu;
 import io.github.sparkleeop.grabgui.capture.ItemCapture;
 import io.github.sparkleeop.grabgui.capture.MenuCapture;
+import io.github.sparkleeop.grabgui.catalogue.CatalogueEntry;
+import io.github.sparkleeop.grabgui.catalogue.CatalogueItem;
+import io.github.sparkleeop.grabgui.catalogue.CatalogueService;
 import io.github.sparkleeop.grabgui.config.ConfigStore;
 import io.github.sparkleeop.grabgui.config.ExportFormat;
 import io.github.sparkleeop.grabgui.config.GrabGuiConfig;
@@ -42,13 +45,15 @@ public final class GrabGuiController {
     private final Path configPath;
     private final Path gameDirectory;
     private final String generatorVersion;
+    private final CatalogueService catalogueService;
 
     private GrabGuiConfig config = new GrabGuiConfig();
 
-    public GrabGuiController(Path configPath, Path gameDirectory, String generatorVersion) {
+    public GrabGuiController(Path configPath, Path cataloguePath, Path gameDirectory, String generatorVersion) {
         this.configPath = configPath;
         this.gameDirectory = gameDirectory;
         this.generatorVersion = generatorVersion == null || generatorVersion.isBlank() ? "dev" : generatorVersion;
+        this.catalogueService = new CatalogueService(cataloguePath);
     }
 
     /**
@@ -63,6 +68,19 @@ public final class GrabGuiController {
             this.config = new GrabGuiConfig();
             this.config.normalize();
         }
+        try {
+            this.catalogueService.load();
+        } catch (RuntimeException exception) {
+            LOGGER.error("Could not load the GrabGUI catalogue; recorded entries will start empty.", exception);
+        }
+    }
+
+    public Path cataloguePath() {
+        return this.catalogueService.storeFile();
+    }
+
+    public CatalogueService catalogueService() {
+        return this.catalogueService;
     }
 
     public GrabGuiConfig copyConfig() {
@@ -123,6 +141,7 @@ public final class GrabGuiController {
         try {
             CapturedMenu menu = MenuCapture.capture(minecraft, containerScreen, Instant.now(), this.generatorVersion);
             ExportResult result = saveMenuExport(minecraft, menu);
+            recordMenuInCatalogue(menu, result.file());
             notifyMenuSaved(minecraft, menu, result);
         } catch (CaptureException exception) {
             sendError(minecraft, exception.getMessage());
@@ -155,6 +174,7 @@ public final class GrabGuiController {
         try {
             List<String> captureWarnings = new ArrayList<>();
             CapturedItem item = ItemCapture.capture(held, minecraft.level.registryAccess(), captureWarnings);
+            recordHeldItemInCatalogue(minecraft, item);
 
             ExportFormat format = this.config.getExportFormat();
             String clipboardText = switch (format) {
@@ -185,6 +205,125 @@ public final class GrabGuiController {
         } catch (Exception exception) {
             LOGGER.error("Failed to grab the held item", exception);
             sendError(minecraft, "Item grab failed: " + friendlyMessage(exception));
+        }
+    }
+
+
+    /**
+     * Loads recorded catalogue entries merged with export files from the configured output
+     * directory (and the default {@code grabgui-exports} folder).
+     */
+    public CatalogueService.CatalogueContents loadCatalogue(Minecraft minecraft) {
+        java.util.List<Path> directories = new ArrayList<>();
+        try {
+            directories.add(ExportPaths.resolveOutputDirectory(this.gameDirectory, this.config.getOutputDirectory()));
+        } catch (RuntimeException exception) {
+            LOGGER.warn("Could not resolve the catalogue output directory", exception);
+        }
+        Path defaultDirectory = this.gameDirectory.resolve("grabgui-exports").toAbsolutePath().normalize();
+        if (!directories.contains(defaultDirectory)) {
+            directories.add(defaultDirectory);
+        }
+        var registries = minecraft != null && minecraft.level != null ? minecraft.level.registryAccess() : null;
+        return this.catalogueService.loadMerged(directories, registries);
+    }
+
+    public boolean deleteCatalogueEntry(CatalogueEntry entry) throws IOException {
+        return this.catalogueService.delete(entry);
+    }
+
+    public void openCatalogue(Minecraft minecraft, Screen parent) {
+        if (minecraft == null || minecraft.player == null) {
+            return;
+        }
+        minecraft.gui.setScreen(new GrabGuiCatalogueScreen(this, parent));
+    }
+
+    /**
+     * Gives a whole catalogue menu to the player, packed into shulker box(es).
+     */
+    public void giveCatalogueMenu(Minecraft minecraft, CatalogueEntry entry) {
+        if (minecraft == null || minecraft.player == null || entry == null) {
+            return;
+        }
+        minecraft.gui.setScreen(null);
+        if (minecraft.level == null) {
+            sendError(minecraft, "Join a world before giving catalogue items.");
+            return;
+        }
+        List<String> warnings = new ArrayList<>();
+        List<ItemStack> stacks = InventoryGiveService.packMenu(entry, minecraft.level.registryAccess(), warnings);
+        String description = "menu '" + entry.displayTitle() + "' (" + stacks.size() + " shulker box(es))";
+        deliverStacks(minecraft, stacks, description, warnings);
+    }
+
+    /**
+     * Gives a single catalogue item, either directly or inside its own shulker box.
+     */
+    public void giveCatalogueItem(Minecraft minecraft, CatalogueEntry entry, CatalogueItem item, boolean inShulker) {
+        if (minecraft == null || minecraft.player == null || item == null) {
+            return;
+        }
+        minecraft.gui.setScreen(null);
+        if (minecraft.level == null) {
+            sendError(minecraft, "Join a world before giving catalogue items.");
+            return;
+        }
+        List<String> warnings = new ArrayList<>();
+        List<ItemStack> stacks = new ArrayList<>();
+        if (inShulker) {
+            InventoryGiveService.packSingleInShulker(item, minecraft.level.registryAccess(), warnings).ifPresent(stacks::add);
+        } else {
+            InventoryGiveService.decode(item, minecraft.level.registryAccess(), warnings).ifPresent(stacks::add);
+        }
+        String description = "item '" + item.displayName() + "'" + (inShulker ? " in a shulker box" : "");
+        deliverStacks(minecraft, stacks, description, warnings);
+    }
+
+    private void deliverStacks(Minecraft minecraft, List<ItemStack> stacks, String description, List<String> warnings) {
+        if (stacks.isEmpty()) {
+            String detail = warnings.isEmpty() ? "" : " " + warnings.get(0);
+            sendError(minecraft, "Nothing to give for " + description + "." + detail);
+            return;
+        }
+
+        InventoryGiveService.GiveOutcome outcome = InventoryGiveService.deliver(minecraft, stacks);
+        if (!outcome.success()) {
+            sendError(minecraft, outcome.message());
+            return;
+        }
+
+        StringBuilder summary = new StringBuilder("Gave " + description + ": " + outcome.given() + " stack(s)");
+        if (outcome.mode().equals("COMMAND")) {
+            summary.append(" via /give");
+        } else {
+            summary.append(" directly");
+        }
+        if (outcome.failed() > 0) {
+            summary.append(" (").append(outcome.failed()).append(" failed)");
+        }
+        sendActionBar(minecraft, summary.toString(), outcome.failed() > 0 ? ChatFormatting.YELLOW : ChatFormatting.GREEN);
+        sendChat(minecraft, Component.literal("[GrabGUI] ").withStyle(ChatFormatting.GREEN)
+                .append(Component.literal(summary.toString()).withStyle(ChatFormatting.GRAY)));
+        if (!warnings.isEmpty()) {
+            sendChat(minecraft, Component.literal("GrabGUI: ").withStyle(ChatFormatting.YELLOW)
+                    .append(Component.literal(warnings.size() + " note(s), first: " + warnings.get(0)).withStyle(ChatFormatting.YELLOW)));
+        }
+    }
+
+    private void recordMenuInCatalogue(CapturedMenu menu, Path sourceFile) {
+        try {
+            this.catalogueService.recordMenu(menu, sourceFile);
+        } catch (RuntimeException exception) {
+            LOGGER.warn("Could not record the grabbed menu in the catalogue", exception);
+        }
+    }
+
+    private void recordHeldItemInCatalogue(Minecraft minecraft, CapturedItem item) {
+        try {
+            this.catalogueService.recordHeldItem(item, MenuCapture.resolveSourceServer(minecraft), Instant.now());
+        } catch (RuntimeException exception) {
+            LOGGER.warn("Could not record the held item in the catalogue", exception);
         }
     }
 

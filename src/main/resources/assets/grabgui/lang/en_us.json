@@ -19,5 +19,18 @@
   "grabgui.config.disabled": "Disabled",
   "grabgui.config.save": "Save",
   "grabgui.config.cancel": "Cancel",
-  "grabgui.message.settings_saved": "Settings saved."
+  "grabgui.message.settings_saved": "Settings saved.",
+
+  "grabgui.catalogue.open_button": "Catalogue",
+  "grabgui.catalogue.title": "Saved Menus Catalogue",
+  "grabgui.catalogue.subtitle": "Grabbed menus and held items. Give a menu in a shulker box or give single items.",
+  "grabgui.catalogue.menus": "Saved menus",
+  "grabgui.catalogue.items": "Items",
+  "grabgui.catalogue.give_shulker": "Give in Shulker",
+  "grabgui.catalogue.delete": "Delete",
+  "grabgui.catalogue.refresh": "Refresh",
+  "grabgui.catalogue.back": "Back",
+  "grabgui.catalogue.deleted": "Entry deleted.",
+  "grabgui.catalogue.delete_failed": "Could not delete that entry.",
+  "grabgui.catalogue.refreshed": "Catalogue refreshed."
 }

@@ -30,6 +30,7 @@ public final class GrabGuiClient implements ClientModInitializer {
 
         GrabGuiController controller = new GrabGuiController(
                 loader.getConfigDir().resolve("grabgui.json"),
+                loader.getConfigDir().resolve("grabgui-catalogue.json"),
                 loader.getGameDir(),
                 version
         );
