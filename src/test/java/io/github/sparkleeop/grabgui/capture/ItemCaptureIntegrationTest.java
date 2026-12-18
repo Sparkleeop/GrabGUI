@@ -218,23 +218,111 @@ class ItemCaptureIntegrationTest {
         assertTrue(bookItem.rawJson().getAsJsonObject("components").has("minecraft:stored_enchantments"));
     }
 
+    private static String rgbString(net.minecraft.world.item.alchemy.PotionContents contents) {
+        int rgb = contents.getColor() & 0xFFFFFF;
+        return ((rgb >> 16) & 0xFF) + ", " + ((rgb >> 8) & 0xFF) + ", " + (rgb & 0xFF);
+    }
+
     @Test
-    void potionsMapColorAndCustomEffectsAndWarnAboutBaseType() {
-        ItemStack potion = new ItemStack(Items.POTION);
-        potion.set(DataComponents.POTION_CONTENTS, new net.minecraft.world.item.alchemy.PotionContents(
+    void potionsMapBaseEffectsColorAndSynthesizedNameWithoutWarnings() {
+        var contents = new net.minecraft.world.item.alchemy.PotionContents(
                 java.util.Optional.of(net.minecraft.world.item.alchemy.Potions.SWIFTNESS),
                 java.util.Optional.of(0xFF0000),
                 List.of(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.SPEED, 200, 1)),
-                java.util.Optional.of("Custom")
-        ));
+                java.util.Optional.empty()
+        );
+        ItemStack potion = new ItemStack(Items.POTION);
+        potion.set(DataComponents.POTION_CONTENTS, contents);
         List<String> warnings = new ArrayList<>();
         CapturedItem item = ItemCapture.capture(potion, registries, warnings);
 
         assertEquals("POTION", item.material());
         assertEquals("255, 0, 0", item.deluxeOptions().get("rgb"));
+        // The custom SPEED effect replaces the base Swiftness effect, leaving one entry.
         assertEquals(List.of("SPEED;200;1"), item.deluxeOptions().get("potion_effects"));
-        assertTrue(warnings.stream().anyMatch(w -> w.contains("Base potion type")));
+        assertNotNull(item.deluxeOptions().get("display_name"), "Potion name should be synthesized");
+        assertTrue(warnings.isEmpty(), "Base potion types must not produce warnings any more: " + warnings);
         assertTrue(item.rawJson().getAsJsonObject("components").has("minecraft:potion_contents"));
+    }
+
+    @Test
+    void basePotionEffectsColorAndNameAreExportedForAllPotionItems() {
+        // Splash potion of Healing: instant health is exported, colour is the vanilla derived one.
+        var splashHealing = net.minecraft.world.item.alchemy.PotionContents.createItemStack(
+                Items.SPLASH_POTION, net.minecraft.world.item.alchemy.Potions.HEALING);
+        List<String> warnings = new ArrayList<>();
+        CapturedItem splashHealingItem = ItemCapture.capture(splashHealing, registries, warnings);
+        assertEquals("SPLASH_POTION", splashHealingItem.material());
+        assertEquals(List.of("INSTANT_HEALTH;1;0"), splashHealingItem.deluxeOptions().get("potion_effects"));
+        assertEquals(rgbString(splashHealing.get(DataComponents.POTION_CONTENTS)), splashHealingItem.deluxeOptions().get("rgb"));
+        assertNotNull(splashHealingItem.deluxeOptions().get("display_name"));
+        assertTrue(warnings.isEmpty(), "Unexpected warnings: " + warnings);
+
+        // Splash potion of Swiftness keeps the full 3600-tick duration.
+        ItemStack splashSwiftness = net.minecraft.world.item.alchemy.PotionContents.createItemStack(
+                Items.SPLASH_POTION, net.minecraft.world.item.alchemy.Potions.SWIFTNESS);
+        CapturedItem splashSwiftnessItem = ItemCapture.capture(splashSwiftness, registries, new ArrayList<>());
+        assertEquals(List.of("SPEED;3600;0"), splashSwiftnessItem.deluxeOptions().get("potion_effects"));
+
+        // Lingering potions apply vanilla's 0.25 duration scale (3600 -> 900 ticks).
+        ItemStack lingeringSwiftness = net.minecraft.world.item.alchemy.PotionContents.createItemStack(
+                Items.LINGERING_POTION, net.minecraft.world.item.alchemy.Potions.SWIFTNESS);
+        CapturedItem lingeringItem = ItemCapture.capture(lingeringSwiftness, registries, new ArrayList<>());
+        assertEquals("LINGERING_POTION", lingeringItem.material());
+        assertEquals(List.of("SPEED;900;0"), lingeringItem.deluxeOptions().get("potion_effects"));
+        assertEquals(rgbString(lingeringSwiftness.get(DataComponents.POTION_CONTENTS)), lingeringItem.deluxeOptions().get("rgb"));
+
+        // Tipped arrows apply vanilla's 0.125 duration scale (3600 -> 450 ticks).
+        ItemStack arrowSwiftness = net.minecraft.world.item.alchemy.PotionContents.createItemStack(
+                Items.TIPPED_ARROW, net.minecraft.world.item.alchemy.Potions.SWIFTNESS);
+        CapturedItem arrowItem = ItemCapture.capture(arrowSwiftness, registries, new ArrayList<>());
+        assertEquals("TIPPED_ARROW", arrowItem.material());
+        assertEquals(List.of("SPEED;450;0"), arrowItem.deluxeOptions().get("potion_effects"));
+        assertEquals(rgbString(arrowSwiftness.get(DataComponents.POTION_CONTENTS)), arrowItem.deluxeOptions().get("rgb"));
+        assertNotNull(arrowItem.deluxeOptions().get("display_name"));
+
+        // Instant effects clamp to 1 tick after scaling on tipped arrows.
+        ItemStack arrowHealing = net.minecraft.world.item.alchemy.PotionContents.createItemStack(
+                Items.TIPPED_ARROW, net.minecraft.world.item.alchemy.Potions.HEALING);
+        CapturedItem arrowHealingItem = ItemCapture.capture(arrowHealing, registries, new ArrayList<>());
+        assertEquals(List.of("INSTANT_HEALTH;1;0"), arrowHealingItem.deluxeOptions().get("potion_effects"));
+    }
+
+    @Test
+    void baseAndCustomPotionEffectsAreMergedInOrder() {
+        ItemStack potion = new ItemStack(Items.POTION);
+        var contents = new net.minecraft.world.item.alchemy.PotionContents(
+                java.util.Optional.of(net.minecraft.world.item.alchemy.Potions.SWIFTNESS),
+                java.util.Optional.empty(),
+                List.of(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 100, 0)),
+                java.util.Optional.empty()
+        );
+        potion.set(DataComponents.POTION_CONTENTS, contents);
+        List<String> warnings = new ArrayList<>();
+        CapturedItem item = ItemCapture.capture(potion, registries, warnings);
+
+        assertEquals(List.of("SPEED;3600;0", "REGENERATION;100;0"), item.deluxeOptions().get("potion_effects"));
+        assertEquals(rgbString(contents), item.deluxeOptions().get("rgb"));
+        assertTrue(warnings.isEmpty(), "Unexpected warnings: " + warnings);
+    }
+
+    @Test
+    void effectlessBasePotionsStillGetNameAndColorWithoutWarnings() {
+        ItemStack water = net.minecraft.world.item.alchemy.PotionContents.createItemStack(
+                Items.POTION, net.minecraft.world.item.alchemy.Potions.WATER);
+        List<String> warnings = new ArrayList<>();
+        CapturedItem waterItem = ItemCapture.capture(water, registries, warnings);
+        assertNotNull(waterItem.deluxeOptions().get("display_name"));
+        assertNotNull(waterItem.deluxeOptions().get("rgb"));
+        assertNull(waterItem.deluxeOptions().get("potion_effects"));
+        assertTrue(warnings.isEmpty(), "Unexpected warnings: " + warnings);
+
+        ItemStack awkwardSplash = net.minecraft.world.item.alchemy.PotionContents.createItemStack(
+                Items.SPLASH_POTION, net.minecraft.world.item.alchemy.Potions.AWKWARD);
+        CapturedItem awkwardItem = ItemCapture.capture(awkwardSplash, registries, new ArrayList<>());
+        assertEquals("SPLASH_POTION", awkwardItem.material());
+        assertNotNull(awkwardItem.deluxeOptions().get("display_name"));
+        assertNull(awkwardItem.deluxeOptions().get("potion_effects"));
     }
 
     @Test

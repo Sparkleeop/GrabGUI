@@ -124,7 +124,7 @@ public final class ItemCapture {
         addTooltipOptionsAndFlags(stack, options, warnings);
         addTrim(stack, options);
 
-        Integer rgb = resolveRgb(stack, warnings);
+        Integer rgb = resolveRgb(stack);
         if (rgb != null) {
             options.put("rgb", rgbString(rgb));
         }
@@ -168,6 +168,14 @@ public final class ItemCapture {
         Component customName = stack.hasNonDefault(DataComponents.CUSTOM_NAME) ? stack.get(DataComponents.CUSTOM_NAME) : null;
         Component itemName = stack.hasNonDefault(DataComponents.ITEM_NAME) ? stack.get(DataComponents.ITEM_NAME) : null;
         if (customName == null && itemName == null) {
+            // DeluxeMenus cannot set a base potion type, so the material alone would lose names such
+            // as "Splash Potion of Healing". Synthesize the displayed potion/arrow name instead.
+            if (potionContentsPresent(stack)) {
+                String synthesized = LegacyText.toLegacy(stack.getStyledHoverName(), Style.EMPTY, true);
+                if (!synthesized.isEmpty()) {
+                    options.put("display_name", synthesized);
+                }
+            }
             return;
         }
 
@@ -345,7 +353,7 @@ public final class ItemCapture {
         }
     }
 
-    private static Integer resolveRgb(ItemStack stack, List<String> warnings) {
+    private static Integer resolveRgb(ItemStack stack) {
         Integer rgb = null;
         DyedItemColor dyed = stack.get(DataComponents.DYED_COLOR);
         if (dyed != null) {
@@ -353,15 +361,20 @@ public final class ItemCapture {
         }
 
         PotionContents potion = stack.get(DataComponents.POTION_CONTENTS);
-        if (potion != null) {
-            if (potion.customColor().isPresent()) {
-                rgb = potion.customColor().get() & 0xFFFFFF;
-            }
-            if (potion.potion().isPresent()) {
-                warnings.add("Base potion type is not supported by DeluxeMenus; only custom color/effects were exported.");
-            }
+        if (potionContentsPresent(potion)) {
+            // Custom colour when present, otherwise the vanilla effect-derived potion colour.
+            rgb = potion.getColor() & 0xFFFFFF;
         }
         return rgb;
+    }
+
+    private static boolean potionContentsPresent(ItemStack stack) {
+        return potionContentsPresent(stack.get(DataComponents.POTION_CONTENTS));
+    }
+
+    private static boolean potionContentsPresent(PotionContents potion) {
+        return potion != null
+                && (potion.potion().isPresent() || potion.customColor().isPresent() || !potion.customEffects().isEmpty());
     }
 
     private static void addBannerLayers(ItemStack stack, Map<String, Object> options) {
@@ -384,23 +397,40 @@ public final class ItemCapture {
 
     private static void addPotionEffects(ItemStack stack, Map<String, Object> options, List<String> warnings) {
         PotionContents potion = stack.get(DataComponents.POTION_CONTENTS);
-        if (potion == null || potion.customEffects().isEmpty()) {
+        if (potion == null) {
             return;
         }
 
-        List<String> effects = new ArrayList<>(potion.customEffects().size());
-        for (MobEffectInstance effect : potion.customEffects()) {
+        // DeluxeMenus has no base-potion-type option. Translate the base potion's effects (plus
+        // custom effects) into potion_effects so the exported item shows and applies the right
+        // effects. Tipped arrows and lingering potions apply vanilla's duration scale.
+        float durationScale = stack.getOrDefault(DataComponents.POTION_DURATION_SCALE, 1.0F);
+        LinkedHashMap<Identifier, MobEffectInstance> merged = new LinkedHashMap<>();
+        boolean[] skippedUnknown = {false};
+        potion.forEachEffect(effect -> {
             Holder<MobEffect> holder = effect.getEffect();
             Identifier id = holder.unwrapKey().map(key -> key.identifier()).orElse(null);
             if (id == null) {
-                warnings.add("Skipped a potion effect without a registry id.");
-                continue;
+                skippedUnknown[0] = true;
+            } else {
+                // Custom effects appear after base effects and override duplicate effect types.
+                merged.put(id, effect);
             }
-            effects.add(deluxeRegistryName(id) + ";" + effect.getDuration() + ";" + effect.getAmplifier());
+        }, durationScale);
+
+        if (skippedUnknown[0]) {
+            warnings.add("Skipped a potion effect without a registry id.");
         }
-        if (!effects.isEmpty()) {
-            options.put("potion_effects", effects);
+        if (merged.isEmpty()) {
+            return;
         }
+
+        List<String> effects = new ArrayList<>(merged.size());
+        for (Map.Entry<Identifier, MobEffectInstance> entry : merged.entrySet()) {
+            MobEffectInstance effect = entry.getValue();
+            effects.add(deluxeRegistryName(entry.getKey()) + ";" + effect.getDuration() + ";" + effect.getAmplifier());
+        }
+        options.put("potion_effects", effects);
     }
 
     private static String resolveMaterial(Identifier id, String path, ItemStack stack, List<String> warnings) {

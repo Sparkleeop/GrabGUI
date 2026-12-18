@@ -28,7 +28,7 @@ GrabGUI reads only what the server already sends to your client. No server-side 
 ## Installation
 
 1. Install Fabric Loader for Minecraft 26.3.
-2. Put [Fabric API](https://modrinth.com/mod/fabric-api) and `grabgui-0.1.0.jar` into your `mods` folder.
+2. Put [Fabric API](https://modrinth.com/mod/fabric-api) and `grabgui-0.1.1.jar` into your `mods` folder.
 3. Launch the game. GrabGUI is client-only (`environment: client`).
 
 ## Using GrabGUI
@@ -75,7 +75,7 @@ The JSON format is intended for tooling, backups and lossless round-tripping. Me
 {
   "schema": "grabgui.menu",
   "schema_version": 1,
-  "generator": { "name": "GrabGUI", "version": "0.1.0" },
+  "generator": { "name": "GrabGUI", "version": "0.1.1" },
   "captured_at": "2026-12-18T14:30:00Z",
   "minecraft_version": "26.3",
   "source": { "server": "play.example.com", "menu_type": "minecraft:generic_9x3" },
@@ -161,10 +161,11 @@ GrabGUI targets modern DeluxeMenus (1.14.x line on current Paper, including Mine
 | `unbreakable` | `unbreakable: true` |
 | `enchantments` + `stored_enchantments` | `enchantments` as `NAME;level` (vanilla entries use legacy names such as `SHARPNESS;5`; custom namespaced entries use their full id) |
 | `trim` | `trim_material` and `trim_pattern` (namespaced ids) |
-| `dyed_color` / potion custom colour | `rgb: "r, g, b"` |
+| Potion contents (base potion effects + custom effects) | `potion_effects` entries `<effect>;<duration ticks>;<amplifier>`; custom effects override duplicate effect types, and vanilla duration scaling is applied (splash ×1, lingering ×0.25, tipped arrow ×0.125) |
+| Potion custom colour / derived potion tint / `dyed_color` | `rgb: "r, g, b"` |
+| Potion / tipped-arrow name when no custom name is set | `display_name` synthesized from the displayed item name (for example `Splash Potion of Healing`) so the name survives even though DeluxeMenus has no base-potion option |
 | `base_color` | `base_color` |
 | `banner_patterns` | `banner_meta` entries `<COLOR>;<namespaced pattern id>` |
-| Potion `custom_effects` | `potion_effects` entries `<effect>;<duration ticks>;<amplifier>` |
 
 Each YAML item is stored under `slot_<n>_<item>` inside `items:`.
 
@@ -174,7 +175,7 @@ The DeluxeMenus format is limited by what the plugin accepts. GrabGUI keeps thes
 
 - Arbitrary `custom_data` / NBT (plugin item ids, internal metadata, etc.). Modern DeluxeMenus no longer applies `nbt_*` item options.
 - Custom attribute modifier values (cleared or hidden attributes can be approximated with `HIDE_ATTRIBUTES`).
-- Base potion types (only custom colour and custom effects are mapped).
+- A true base potion type (DeluxeMenus has no option for it). GrabGUI translates the base potion's effects into `potion_effects`, its colour/tint into `rgb`, and its name into `display_name`. Effect-less base potions (water, awkward, mundane, thick) are approximated by name and colour; the underlying base type is not set.
 - Food, consumable, tool, weapon, equippable, cooldown, container contents, fireworks, map, book and other gameplay components.
 - Non-`minecraft` item ids: DeluxeMenus cannot create them, so `material` falls back to `STONE` with a warning. Use JSON for exact data.
 - Player inventory rows, cursor/carried items, and click actions/requirements (the client cannot observe them).
@@ -192,12 +193,12 @@ Java 25 is required.
 
 ```bash
 ./gradlew build
-# jar: build/libs/grabgui-0.1.0.jar
+# jar: build/libs/grabgui-0.1.1.jar
 # run tests only:
 ./gradlew test
 ```
 
-The test suite covers layout mapping, YAML/JSON generation, legacy text conversion, config handling, path naming, and live Minecraft item capture (components, enchantments, potions, trims, banners, heads and attributes) against the real 26.3 codec.
+The test suite covers layout mapping, YAML/JSON generation, legacy text conversion, config handling, path naming, and live Minecraft item capture (components, enchantments, base/custom potion effects with duration scaling, trims, banners, heads and attributes) against the real 26.3 codec.
 
 ## Project layout
 
